@@ -1,6 +1,7 @@
 // Unit checks for the v1 session client (src/lib/v1-session, stage 2c-2; wired
 // in 2c-3: cookie names per Secure flag, middleware binding, magic-link
-// request / verify, token-shape classifier).
+// request / verify for both link shapes (legacy JWT links on v1 with
+// includeLegacyToken false), token-shape classifier).
 // Run with: pnpm verify:v1-session
 //   (= node --conditions=react-server -r sucrase/register scripts/verify-v1-session.ts;
 //    the react-server condition resolves `server-only` to its empty module.)
@@ -43,7 +44,10 @@ import {
 } from "../src/lib/v1-session/middleware-jar"
 import { getClientIpFromHeaders, getProxyClientIpFromHeaders } from "../src/lib/util/client-ip"
 import {
+  NORMAL_LINK_INCLUDES_LEGACY_TOKEN,
   classifyMagicLinkToken,
+  magicLinkIncludesLegacyToken,
+  magicLinkLegacyCookieAction,
   magicLinkRequestLanguage,
   requestV1MagicLink,
   verifyV1MagicLink,
@@ -808,23 +812,74 @@ async function main() {
     return new Response(JSON.stringify({ accessToken: jwt(NOW + 3600_000, "va"), expiresIn: 3600, session: { sid: "s9", realm: "portal", expiresAt: "2026-12-07T10:00:00.000Z" }, ...extra }), { status: 200, headers })
   }
 
-  await test("verify: 200 with pair + legacyToken -> ok; no legacyToken / no cookie -> error", async () => {
+  // A JWT-shaped (pre-2c-3) link token; classifyMagicLinkToken -> "legacy".
+  const LEGACY_LINK = jwt(NOW + 900_000, "link")
+  sensitive.push(LEGACY_LINK)
+
+  await test("switch: normal links request the legacy token (unchanged), legacy links never do", () => {
+    eq(NORMAL_LINK_INCLUDES_LEGACY_TOKEN, true, "normal links keep both tokens until the owner flips the switch")
+    eq(classifyMagicLinkToken(LINK), "v1", "LINK fixture is v1-shaped")
+    eq(classifyMagicLinkToken(LEGACY_LINK), "legacy", "LEGACY_LINK fixture is JWT-shaped")
+    eq(magicLinkIncludesLegacyToken("v1"), NORMAL_LINK_INCLUDES_LEGACY_TOKEN, "v1 link follows the switch")
+    eq(magicLinkIncludesLegacyToken("legacy"), false, "legacy link: includeLegacyToken false")
+  })
+
+  await test("verify (normal link): body is exactly {token}; 200 with pair + legacyToken -> ok, cookie 'set'", async () => {
     const s1 = stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }))
-    const r = await verifyV1MagicLink(makeClient(s1.fn), LINK, ctx)
+    const r = await verifyV1MagicLink(makeClient(s1.fn), LINK, ctx, magicLinkIncludesLegacyToken("v1"))
     ok(r.kind === "ok" && r.tokens.legacyToken === LEGACY_JWT && r.tokens.refreshToken === "V".repeat(43) && r.tokens.refreshMaxAgeSeconds === 1209600, `ok (${r.kind})`)
-    eq([s1.seen[0].url, s1.seen[0].body], ["http://backend.test/api/v1/auth/magic-link/verify", { token: LINK }], "request")
-    eq((await verifyV1MagicLink(makeClient(stubFetch(() => verifyAnswer({})).fn), LINK, ctx)).kind, "error", "no legacyToken")
-    eq((await verifyV1MagicLink(makeClient(stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }, false)).fn), LINK, ctx)).kind, "error", "no refresh cookie")
+    eq([s1.seen[0].url, s1.seen[0].body], ["http://backend.test/api/v1/auth/magic-link/verify", { token: LINK }], "request unchanged")
+    eq([s1.seen[0].headers["x-bff-secret"], s1.seen[0].headers["x-client-ip"]], [SECRET, CLIENT_IP], "BFF headers")
+    ok(r.kind === "ok" && magicLinkLegacyCookieAction(r.tokens) === "set", "new legacy token replaces `_furni_jwt`")
+    eq((await verifyV1MagicLink(makeClient(stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }, false)).fn), LINK, ctx, true)).kind, "error", "no refresh cookie")
+  })
+
+  await test("verify: a 2xx without legacyToken is success (v1-only), and the old `_furni_jwt` is removed", async () => {
+    const r = await verifyV1MagicLink(makeClient(stubFetch(() => verifyAnswer({})).fn), LINK, ctx, true)
+    ok(r.kind === "ok" && !("legacyToken" in r.tokens) && r.tokens.refreshToken === "V".repeat(43), `ok without legacyToken (${r.kind})`)
+    ok(r.kind === "ok" && magicLinkLegacyCookieAction(r.tokens) === "remove", "cookie action remove")
+  })
+
+  await test("verify (legacy link): same v1 call with includeLegacyToken false; ok; `_furni_jwt` removed", async () => {
+    const s1 = stubFetch(() => verifyAnswer({}))
+    const r = await verifyV1MagicLink(makeClient(s1.fn), LEGACY_LINK, ctx, magicLinkIncludesLegacyToken("legacy"))
+    eq([s1.seen.length, s1.seen[0].url, s1.seen[0].body], [1, "http://backend.test/api/v1/auth/magic-link/verify", { token: LEGACY_LINK, includeLegacyToken: false }], "request")
+    eq([s1.seen[0].headers["x-bff-secret"], s1.seen[0].headers["x-client-ip"]], [SECRET, CLIENT_IP], "BFF headers")
+    ok(r.kind === "ok" && r.tokens.refreshToken === "V".repeat(43) && !("legacyToken" in r.tokens), `ok, v1-only (${r.kind})`)
+    ok(r.kind === "ok" && magicLinkLegacyCookieAction(r.tokens) === "remove", "previous `_furni_jwt` is cleared")
+    // A legacyToken the backend sends anyway is dropped: the login stays v1-only.
+    const r2 = await verifyV1MagicLink(makeClient(stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT })).fn), LEGACY_LINK, ctx, false)
+    ok(r2.kind === "ok" && !("legacyToken" in r2.tokens) && magicLinkLegacyCookieAction(r2.tokens) === "remove", `stray legacyToken dropped (${r2.kind})`)
+    eq((await verifyV1MagicLink(makeClient(stubFetch(() => problem(401, "UNAUTHENTICATED")).fn), LEGACY_LINK, ctx, false)).kind, "expired", "legacy 401 -> expired")
+    eq((await verifyV1MagicLink(makeClient(stubFetch(() => problem(429, "RATE_LIMITED")).fn), LEGACY_LINK, ctx, false)).kind, "unavailable", "legacy 429 -> unavailable")
+  })
+
+  await test("verify action: no GraphQL arm; one v1 call for both shapes; `_furni_jwt` set or removed before the v1 pair is stored", () => {
+    const src = readFileSync(join(__dirname, "../src/lib/data/customer.ts"), "utf8")
+    const start = src.indexOf("export async function verifyMagicLinkAction(")
+    const end = src.indexOf("\nasync function failedVerifyState(", start)
+    ok(start > 0 && end > start, "action found")
+    const body = src.slice(start, end)
+    ok(!/sdk\./.test(body) && !/kind === "legacy"/.test(body), "no SDK / GraphQL arm, no legacy branch")
+    eq((body.match(/verifyV1MagicLink\(/g) || []).length, 1, "one verify call")
+    ok(/magicLinkIncludesLegacyToken\(kind\)/.test(body), "includeLegacyToken from the token shape")
+    const at = (needle: string) => body.indexOf(needle)
+    ok(at("endV1SessionBeforeLogin()") > 0 && at("endV1SessionBeforeLogin()") < at("removeAuthToken()"), "old v1 session ended first")
+    ok(at("setAuthToken(legacyToken)") > 0 && at("removeAuthToken()") > 0, "both cookie arms present")
+    ok(at("removeAuthToken()") < at("storeV1TokensInAction(") && at("setAuthToken(") < at("storeV1TokensInAction("), "cookie handled before the v1 pair is stored")
+    ok(at("storeV1TokensInAction(v1Tokens)") > 0, "v1 pair stored without legacyToken")
+    const sdkSrc = readFileSync(join(__dirname, "../src/lib/furnisystems-sdk/modules/customer/index.ts"), "utf8")
+    ok(!/verifyMagicLink/i.test(sdkSrc), "SDK verifyMagicLink + VerifyMagicLinkForB2BCustomer document deleted")
   })
 
   await test("verify: 401 -> expired; 429 / 500 / network -> unavailable; 400 -> error", async () => {
     const status = (n: number, code: string) => makeClient(stubFetch(() => problem(n, code)).fn)
-    eq((await verifyV1MagicLink(status(401, "UNAUTHENTICATED"), LINK, ctx)).kind, "expired", "401")
-    eq((await verifyV1MagicLink(status(429, "RATE_LIMITED"), LINK, ctx)).kind, "unavailable", "429")
-    eq((await verifyV1MagicLink(status(500, "INTERNAL"), LINK, ctx)).kind, "unavailable", "500")
-    eq((await verifyV1MagicLink(status(400, "VALIDATION_FAILED"), LINK, ctx)).kind, "error", "400")
+    eq((await verifyV1MagicLink(status(401, "UNAUTHENTICATED"), LINK, ctx, true)).kind, "expired", "401")
+    eq((await verifyV1MagicLink(status(429, "RATE_LIMITED"), LINK, ctx, true)).kind, "unavailable", "429")
+    eq((await verifyV1MagicLink(status(500, "INTERNAL"), LINK, ctx, true)).kind, "unavailable", "500")
+    eq((await verifyV1MagicLink(status(400, "VALIDATION_FAILED"), LINK, ctx, true)).kind, "error", "400")
     const down = makeClient((async () => { throw new TypeError("fetch failed") }) as unknown as typeof fetch)
-    eq((await verifyV1MagicLink(down, LINK, ctx)).kind, "unavailable", "network")
+    eq((await verifyV1MagicLink(down, LINK, ctx, true)).kind, "unavailable", "network")
   })
 
   // ---- 2c-4: impersonation exchange ----------------------------------------------------

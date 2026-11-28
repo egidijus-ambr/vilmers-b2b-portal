@@ -31,8 +31,10 @@
  *       catalogue (the guest catalogue); "guest" for identity surfaces (no
  *       backend call at all: no customer, no orders, no palettes)
  *   - anything else                                    -> graphql
- *       a `_furni_jwt` without a usable v1 token: legacy-only logins (old
- *       magic links) and a v1 session that still `needs-refresh` after the
+ *       a `_furni_jwt` without a usable v1 token: legacy-only logins
+ *       (cookies set by the former GraphQL verify of old JWT-shaped magic
+ *       links, before that verify moved to v1; no new ones are created) and
+ *       a v1 session that still `needs-refresh` after the
  *       refresh-on-demand attempt (src/lib/v1-session/on-demand.ts: renders
  *       cannot refresh; route handlers and server actions can). Also
  *       `needs-refresh` WITHOUT `_furni_jwt`: not a true guest (the refresh
@@ -40,7 +42,11 @@
  *       catalogue / logged-out state anyway, exactly as before.
  *   A v1-only session (v1 cookies, no `_furni_jwt`: an impersonation
  *   exchanged with `includeLegacyToken: false`, src/lib/v1-session/
- *   impersonation.ts) is a full login: "ok" -> v1. There is no orphan rule
+ *   impersonation.ts, or an old JWT-shaped magic link, which is verified on
+ *   v1 with `includeLegacyToken: false`, src/lib/v1-session/magic-link.ts)
+ *   is a full login: "ok" -> v1. Both clear a previous `_furni_jwt` on
+ *   success. Normal (v1-format) magic links still store both tokens
+ *   (magic-link.ts NORMAL_LINK_INCLUDES_LEGACY_TOKEN). There is no orphan rule
  *   any more (effectiveV1Status keeps the status): every path that ends the
  *   GraphQL login also ends the v1 session (signout, /api/clear-session,
  *   cleanupInvalidSession, D5), so v1 cookies without `_furni_jwt` no
@@ -114,6 +120,11 @@
  *      checkout-queries.ts, placeOrderGraphqlAction and the `useGraphql`
  *      answer in ./checkout.ts / ./checkout-types.ts, and the `graphql` arm
  *      of ./checkout-v1.ts runCheckoutCall.
+ *  10. magic links: the login flow itself sends no GraphQL (both link
+ *      shapes verify on v1; the GraphQL verifyMagicLinkForB2BCustomer path
+ *      is gone). Set NORMAL_LINK_INCLUDES_LEGACY_TOKEN to false in
+ *      src/lib/v1-session/magic-link.ts so normal links stop minting
+ *      `_furni_jwt` too, then remove the switch.
  *
  * Pure, no imports: unit-tested by scripts/verify-catalog-v1.ts and
  * scripts/verify-identity-v1.ts.

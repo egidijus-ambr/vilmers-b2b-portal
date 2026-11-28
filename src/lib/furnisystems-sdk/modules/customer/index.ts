@@ -18,7 +18,6 @@ import {
 } from "./types"
 import { useMutation } from "@apollo/client"
 import { AuthenticationError } from "../../client/errors"
-import { AUTH_COOKIE_MAX_AGE_SECONDS } from "../../../auth-constants"
 
 // Helper function to safely access cookies in server context only
 async function setCookieIfAvailable(
@@ -380,12 +379,6 @@ const GET_CUSTOMER_ORDER_BY_ID_QUERY = gql`
         }
       }
     }
-  }
-`
-
-const VERIFY_MAGIC_LINK_FOR_B2B_CUSTOMER_MUTATION = gql`
-  mutation VerifyMagicLinkForB2BCustomer($token: String!) {
-    verifyMagicLinkForB2BCustomer(token: $token)
   }
 `
 
@@ -1070,44 +1063,6 @@ export class CustomerModule {
       return order
     } catch (error) {
       console.error("Error fetching customer order by ID:", error)
-      throw error
-    }
-  }
-
-  /**
-   * Legacy (GraphQL) magic-link verify: only for JWT-shaped links mailed
-   * before stage 2c-3 (src/lib/data/customer.ts verifyMagicLinkAction).
-   * Requests go through v1 (src/lib/v1-session/magic-link.ts).
-   */
-  async verifyMagicLink(token: string): Promise<string> {
-    try {
-      const response = await this.client.mutate<{
-        verifyMagicLinkForB2BCustomer: string
-      }>(VERIFY_MAGIC_LINK_FOR_B2B_CUSTOMER_MUTATION, {
-        variables: {
-          token,
-        },
-      })
-
-      const authToken = response.verifyMagicLinkForB2BCustomer
-
-      if (!authToken) {
-        throw new Error("Magic link verification failed: No token received")
-      }
-
-      // Store token in cookies internally within the SDK. SameSite=Lax and
-      // Path=/ like setAuthToken (src/lib/data/cookies.ts, stage 2c-3).
-      await setCookieIfAvailable("_furni_jwt", authToken, {
-        maxAge: AUTH_COOKIE_MAX_AGE_SECONDS,
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-      })
-
-      return authToken
-    } catch (error) {
-      console.error("Error verifying magic link:", error)
       throw error
     }
   }

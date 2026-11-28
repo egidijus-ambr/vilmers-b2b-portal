@@ -129,8 +129,11 @@ export async function resolveV1SessionInHandler(): Promise<V1OnDemandResult> {
 }
 
 /**
- * The GraphQL (legacy) session cookie. Present for magic-link logins (both
- * tokens) and legacy-only logins; absent for v1-only impersonation.
+ * The GraphQL (legacy) session cookie. Present for normal magic-link logins
+ * (both tokens, while NORMAL_LINK_INCLUDES_LEGACY_TOKEN is true) and for
+ * legacy-only logins left from before the GraphQL verify was removed; absent
+ * (deleted on login) for v1-only sessions: impersonation and old JWT-shaped
+ * magic links.
  */
 export const LEGACY_SESSION_COOKIE = "_furni_jwt"
 

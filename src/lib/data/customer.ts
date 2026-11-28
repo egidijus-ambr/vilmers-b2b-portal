@@ -36,6 +36,8 @@ import {
 } from "@lib/v1-session/server"
 import {
   classifyMagicLinkToken,
+  magicLinkIncludesLegacyToken,
+  magicLinkLegacyCookieAction,
   requestV1MagicLink,
   verifyV1MagicLink,
 } from "@lib/v1-session/magic-link"
@@ -313,20 +315,23 @@ export type MagicLinkVerifyState = {
 
 /**
  * Magic-link landing action, submitted automatically when the landing page
- * mounts. v1 links are reusable within their TTL, so a second open (mail
- * scanner, double click, already logged in) is harmless. The token's shape
- * decides the path (src/lib/v1-session/magic-link.ts):
- *   v1      -> POST /api/v1/auth/magic-link/verify. Success replaces the
- *              current session: the old v1 session (if any) is logged out,
- *              the new pair and its legacyToken (`_furni_jwt`) are stored.
- *   legacy  -> GraphQL verifyMagicLinkForB2BCustomer (links mailed before the
- *              deploy; removed in a later step). Success clears any v1
- *              cookies: this login has no v1 pair.
+ * mounts. Links are reusable within their TTL, so a second open (mail
+ * scanner, double click, already logged in) is harmless. Every well-shaped
+ * token goes to POST /api/v1/auth/magic-link/verify (no GraphQL call); the
+ * token's shape (src/lib/v1-session/magic-link.ts) only decides whether the
+ * legacy GraphQL token is requested:
+ *   v1      -> NORMAL_LINK_INCLUDES_LEGACY_TOKEN (today: yes, `_furni_jwt`
+ *              is stored next to the v1 pair).
+ *   legacy  -> never (`includeLegacyToken: false`): links mailed before
+ *              2c-3 log in on v1 only.
  *   other   -> "expired", no backend call.
- * A failed verify touches no session cookie: the current session, if any,
- * stays. If that session is valid the user is simply sent on to the
- * destination (an already-logged-in user never sees "expired" for reopening
- * a link); otherwise the state is returned for the page.
+ * Success replaces the current session: the old v1 session (if any) is
+ * logged out, the previous `_furni_jwt` is replaced by the new legacy token
+ * or, without one, deleted (magicLinkLegacyCookieAction), then the new v1
+ * pair is stored. A failed verify touches no session cookie: the current
+ * session, if any, stays. If that session is valid the user is simply sent
+ * on to the destination (an already-logged-in user never sees "expired" for
+ * reopening a link); otherwise the state is returned for the page.
  */
 export async function verifyMagicLinkAction(
   _currentState: unknown,
@@ -342,37 +347,26 @@ export async function verifyMagicLinkAction(
     return failedVerifyState({ status: "expired" }, languageCode)
   }
 
-  if (kind === "legacy") {
-    let verified = false
-    try {
-      // The SDK stores the new `_furni_jwt` itself.
-      await sdk.customer.verifyMagicLink(token)
-      verified = true
-    } catch {
-      console.warn("[magic-link] legacy verify rejected or failed")
-    }
-    if (!verified) {
-      return failedVerifyState({ status: "expired" }, languageCode)
-    }
-    // Invariant: v1 cookies, when present, belong to the same login as
-    // `_furni_jwt`. A legacy login has no v1 pair: end the old one.
-    await endV1SessionBeforeLogin()
-    await refreshSessionCaches()
-    redirect((await consumeReturnToCookie()) ?? `/${languageCode}/account`)
-  }
-
   const outcome = await verifyV1MagicLink(
     v1SessionClient(),
     token,
-    await v1RequestContextInAction()
+    await v1RequestContextInAction(),
+    magicLinkIncludesLegacyToken(kind)
   )
   if (outcome.kind !== "ok") {
     return failedVerifyState({ status: outcome.kind }, languageCode)
   }
 
+  // Order: the logout reads the OLD refresh cookie, so it runs first.
   await endV1SessionBeforeLogin()
-  await storeV1TokensInAction(outcome.tokens)
-  await setAuthToken(outcome.tokens.legacyToken)
+  const { legacyToken, ...v1Tokens } = outcome.tokens
+  if (magicLinkLegacyCookieAction(outcome.tokens) === "set" && legacyToken) {
+    await setAuthToken(legacyToken)
+  } else {
+    // v1-only login: a previous login's `_furni_jwt` must not survive it.
+    await removeAuthToken()
+  }
+  await storeV1TokensInAction(v1Tokens)
   await refreshSessionCaches()
 
   // redirect() throws: keep it outside any try/catch.
