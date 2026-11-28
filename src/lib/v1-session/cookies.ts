@@ -23,8 +23,8 @@ import "server-only"
  * Lax, not Strict: the magic-link click from an email is a cross-site
  * top-level GET and must arrive with the session visible. `_furni_jwt` is
  * written Lax too (src/lib/data/cookies.ts setAuthToken), so the two sessions
- * behave the same on such an arrival; the middleware's orphan rule depends on
- * that (src/middleware.ts).
+ * behave the same on such an arrival. (The middleware's former orphan rule
+ * depended on that; it is off since v1-only sessions exist.)
  *
  * The names are ALWAYS derived from the same `secure` flag as the Secure
  * attribute (v1CookieNames(secure) + v1CookieOptions(secure, ...)): a

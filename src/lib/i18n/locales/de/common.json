@@ -266,5 +266,10 @@
   "checkout-back-to-address-selection": "← Zurück zur Adressauswahl",
   "checkout-select-an-address": "Adresse auswählen",
   "checkout-search-addresses": "Adressen suchen...",
-  "checkout-no-addresses": "Keine Adressen gefunden"
+  "checkout-no-addresses": "Keine Adressen gefunden",
+  "checkout-cart-changed": "Ihr Warenkorb hat sich geändert. Bitte prüfen Sie ihn und geben Sie die Bestellung erneut auf.",
+  "checkout-cart-not-available": "Dieser Warenkorb ist nicht mehr verfügbar. Ihr Warenkorb wurde neu geladen.",
+  "checkout-session-expired": "Ihre Sitzung ist abgelaufen. Bitte laden Sie die Seite neu und melden Sie sich erneut an.",
+  "checkout-order-unconfirmed": "Wir konnten Ihre Bestellung nicht bestätigen. Bitte prüfen Sie Ihre Bestellungen, bevor Sie es erneut versuchen.",
+  "checkout-addresses-load-failed": "Gespeicherte Adressen konnten nicht geladen werden. Bitte laden Sie die Seite neu oder geben Sie eine neue Adresse ein."
 }

@@ -1,5 +1,4 @@
 import { Metadata } from "next"
-import { cookies } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 
 import ContentBlock from "@modules/home/components/content-block"
@@ -12,7 +11,7 @@ import type { BreadcrumbItem } from "@modules/common/components/breadcrumb"
 import type { Page, PageAncestor } from "@lib/furnisystems-sdk/modules/pages/types"
 import { isPrivatePageResult } from "@lib/furnisystems-sdk/modules/pages/types"
 import type { ContentBlockData } from "@modules/home/components/content-block/types"
-import { isTokenExpired } from "@lib/util/jwt-utils"
+import { hasLoggedInSessionForRequest } from "@lib/data/v1-transport"
 import { activeThemeName } from "themes"
 import { supportedLanguages, SupportedLanguage } from "@lib/i18n"
 import { getServerT } from "@lib/i18n/server-translations"
@@ -118,9 +117,9 @@ export default async function CmsPage(props: Props) {
   if (isPrivatePageResult(anonymousResult) || anonymousResult.private) {
     const currentPath = `/${languageCode}/${path}`
     const returnTo = `/${languageCode}/account?returnTo=${encodeURIComponent(currentPath)}`
-    const jwt = (await cookies()).get("_furni_jwt")?.value
-
-    if (!jwt || isTokenExpired(jwt)) {
+    // Logged in = a usable v1 token (incl. v1-only impersonation) or an
+    // unexpired legacy `_furni_jwt` (hasLoggedInSessionForRequest).
+    if (!(await hasLoggedInSessionForRequest())) {
       redirect(returnTo)
     }
 

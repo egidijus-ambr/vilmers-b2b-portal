@@ -8,8 +8,8 @@
  * customer files, Tawk hash), orders, palettes, the agent's customer
  * selector, the acting customer, the current user and the "show all
  * products" gate, the claims link, and (slices 8 / 9) the carts, cart
- * lines and cart offers (./carts.ts, ./offer-pdf.ts via ./carts-v1.ts; the
- * checkout's createNewOrder stays on GraphQL over the same rows), and
+ * lines and cart offers (./carts.ts, ./offer-pdf.ts via ./carts-v1.ts), the
+ * checkout (./checkout.ts: GET /me/addresses, POST /me/orders), and
  * (slice 11) the price-list export data (GET /me/pricelist-export,
  * src/lib/util/pricelist-export-source.ts; the portal still builds the
  * workbook).
@@ -38,9 +38,16 @@
  *       `needs-refresh` WITHOUT `_furni_jwt`: not a true guest (the refresh
  *       token belongs to a login), and GraphQL without a token is the guest
  *       catalogue / logged-out state anyway, exactly as before.
- *   Orphan v1 cookies (v1 cookies but no `_furni_jwt`: the GraphQL side
- *   ended the login) count as NO v1 session before this rule runs
- *   (effectiveV1Status), as in the middleware's orphan rule.
+ *   A v1-only session (v1 cookies, no `_furni_jwt`: an impersonation
+ *   exchanged with `includeLegacyToken: false`, src/lib/v1-session/
+ *   impersonation.ts) is a full login: "ok" -> v1. There is no orphan rule
+ *   any more (effectiveV1Status keeps the status): every path that ends the
+ *   GraphQL login also ends the v1 session (signout, /api/clear-session,
+ *   cleanupInvalidSession, D5), so v1 cookies without `_furni_jwt` no
+ *   longer mean "the GraphQL side ended the login".
+ *   Without `_furni_jwt` there is nothing to fall back to: a v1 401 on an
+ *   identity call fails closed (./me-v1.ts runIdentityCall), and checkout
+ *   never sends GraphQL createNewOrder (selectCheckoutTransport).
  *
  * A v1 401 on a call made under "v1" re-routes that one call to the GraphQL
  * path (the "usable token" premise was false). Every other v1 failure fails
@@ -101,6 +108,12 @@
  *      products getSofaPricelistExportProducts (+ its document, its
  *      buildComponentPricedBranch helper, and buildWhereFilter if nothing
  *      else uses it).
+ *   9. checkout (POST /me/orders, GET /me/addresses): delete
+ *      ./checkout-graphql.ts, src/modules/checkout/templates/checkout-form/
+ *      legacy-graphql-order.ts, src/modules/checkout/queries/
+ *      checkout-queries.ts, placeOrderGraphqlAction and the `useGraphql`
+ *      answer in ./checkout.ts / ./checkout-types.ts, and the `graphql` arm
+ *      of ./checkout-v1.ts runCheckoutCall.
  *
  * Pure, no imports: unit-tested by scripts/verify-catalog-v1.ts and
  * scripts/verify-identity-v1.ts.
@@ -112,14 +125,24 @@ export type IdentityTransport = "v1" | "graphql" | "guest"
 export type V1SessionStatus = "ok" | "needs-refresh" | "anonymous"
 
 /**
- * The status the rule sees: v1 cookies without the companion `_furni_jwt`
- * (an orphan) count as no v1 session — never refreshed, never sent.
+ * The status the rule sees. Since impersonation runs without a legacy token
+ * (v1-only sessions) the v1 status is used as it is, with or without
+ * `_furni_jwt` (the former orphan rule turned v1 cookies without
+ * `_furni_jwt` into "anonymous"). Kept as the one place to change that.
  */
 export function effectiveV1Status(
   status: V1SessionStatus,
-  hasLegacyJwt: boolean
+  _hasLegacyJwt: boolean
 ): V1SessionStatus {
-  return hasLegacyJwt ? status : "anonymous"
+  return status
+}
+
+/**
+ * "Logged in" for the gates that used to read `_furni_jwt` (private CMS
+ * pages): a usable v1 token, or an unexpired legacy token.
+ */
+export function hasLoggedInSession(hasBearer: boolean, legacyJwtUsable: boolean): boolean {
+  return hasBearer || legacyJwtUsable
 }
 
 /** Catalogue listings (guests are served by v1 too). */
@@ -140,6 +163,33 @@ export function selectIdentityTransport(
   if (v1Status === "ok") return "v1"
   if (v1Status === "anonymous" && !hasLegacyJwt) return "guest"
   return "graphql"
+}
+
+/**
+ * Checkout (POST /me/orders, GET /me/addresses): the identity rule, with one
+ * difference: GraphQL `createNewOrder` is public on the backend (shield
+ * `allow`), so the GraphQL arm is ONLY taken with a `_furni_jwt` to send.
+ * Anything else that is not v1 (a true guest, a v1-only session whose token
+ * is not usable on this request) gets "no-session": nothing is sent.
+ *   onV1Unauthorized: what a v1 401 turns into (the 401 is answered before
+ *   any write, so a GraphQL retry cannot duplicate an order).
+ */
+export type CheckoutTransport = "v1" | "graphql" | "no-session"
+
+export function selectCheckoutTransport(
+  identity: IdentityTransport,
+  hasBearer: boolean,
+  hasLegacyJwt: boolean
+): CheckoutTransport {
+  if (identity === "v1" && hasBearer) return "v1"
+  if (identity !== "guest" && hasLegacyJwt) return "graphql"
+  return "no-session"
+}
+
+export function checkoutTransportOnV1Unauthorized(
+  hasLegacyJwt: boolean
+): Exclude<CheckoutTransport, "v1"> {
+  return hasLegacyJwt ? "graphql" : "no-session"
 }
 
 /**

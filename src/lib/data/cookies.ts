@@ -53,9 +53,10 @@ export const getCacheOptions = async (
 
 // `_furni_jwt` is SameSite=Lax (stage 2c-3), like the v1 session cookies
 // (src/lib/v1-session/cookies.ts): the magic-link click from an email is a
-// cross-site top-level GET and both sessions must behave the same on it; the
-// middleware's orphan rule (v1 cookies without `_furni_jwt` = ended login)
-// depends on that. Every writer and every deletion uses Path=/.
+// cross-site top-level GET and both sessions must behave the same on it.
+// Every writer and every deletion uses Path=/. (There is no orphan rule any
+// more: v1 cookies without `_furni_jwt` are a v1-only login, so every path
+// that ends the GraphQL login must also end the v1 session.)
 export const setAuthToken = async (token: string) => {
   const cookies = await nextCookies()
   cookies.set("_furni_jwt", token, {

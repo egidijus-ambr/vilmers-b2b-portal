@@ -20,7 +20,12 @@ export interface AddressFormData {
 
 interface DeliveryAddressFormProps {
   addresses: Address[]
-  onAddressReady: (data: AddressFormData, isValid: boolean) => void
+  /**
+   * `selected`: the saved address picked in "select" mode (null in "new"
+   * mode or before a pick). The form fields stay editable after a pick; the
+   * checkout compares them with `selected` to decide addressId vs address.
+   */
+  onAddressReady: (data: AddressFormData, isValid: boolean, selected: Address | null) => void
   /** True once the user has tried to place the order. */
   showErrors?: boolean
   /** Incremented on every blocked place-order attempt; triggers validation of all fields. */
@@ -72,12 +77,19 @@ export default function DeliveryAddressForm({
   // Use a ref to call onAddressReady without causing infinite loops
   const onAddressReadyRef = useRef(onAddressReady)
   onAddressReadyRef.current = onAddressReady
+  const selectedAddress =
+    mode === "select" && selectedAddressId !== null
+      ? addresses.find((a) => a.id === selectedAddressId) ?? null
+      : null
+  const selectedAddressRef = useRef(selectedAddress)
+  selectedAddressRef.current = selectedAddress
 
   useEffect(() => {
     const subscription = watch((formValues) => {
       onAddressReadyRef.current(
         formValues as AddressFormData,
-        mode === "select" ? selectedAddressId !== null : isValid
+        mode === "select" ? selectedAddressId !== null : isValid,
+        selectedAddressRef.current
       )
     })
     return () => subscription.unsubscribe()
@@ -88,7 +100,8 @@ export default function DeliveryAddressForm({
     const currentValues = watch() as unknown as AddressFormData
     onAddressReadyRef.current(
       currentValues,
-      mode === "select" ? selectedAddressId !== null : isValid
+      mode === "select" ? selectedAddressId !== null : isValid,
+      selectedAddressRef.current
     )
   }, [mode, selectedAddressId, isValid])
 

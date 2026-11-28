@@ -13,9 +13,9 @@ import "server-only"
  *
  * What it does — the middleware's rules (./middleware-binding.ts), minus the
  * logout side effects that stay the middleware's job:
- *   - `_furni_jwt` (the companion) absent  -> "anonymous". An orphan v1
- *     session is never refreshed and its access token is never used; the
- *     next page navigation's middleware logs it out and clears it.
+ *   - `_furni_jwt` (the companion) absent  -> only with `orphanRule` (the
+ *     default; the portal passes false since v1-only sessions exist):
+ *     "anonymous", never refreshed, token never used.
  *   - usable access cookie                 -> "ok", no network, no write.
  *   - no refresh cookie                    -> "anonymous".
  *   - needs-refresh                        -> ensureFreshV1Session (the ONLY
@@ -73,8 +73,15 @@ export type V1OnDemandResult =
 
 export interface V1OnDemandOptions {
   secure: boolean
-  /** The companion cookie (`_furni_jwt`). */
+  /** The companion cookie (`_furni_jwt`): deleted on a definitive v1 "invalid" (D5). */
   companionCookie: string
+  /**
+   * Orphan rule: v1 cookies WITHOUT the companion count as "anonymous" and
+   * are never refreshed. Default true; the portal turns it off
+   * (./server.ts) since v1-only sessions (impersonation without a legacy
+   * token) are full logins.
+   */
+  orphanRule?: boolean
   waitMs?: number
   nowMs?: number
 }
@@ -85,7 +92,7 @@ export async function resolveV1SessionOnDemand(
   ctx: V1RequestContext,
   options: V1OnDemandOptions
 ): Promise<V1OnDemandResult> {
-  if (!jar.get(options.companionCookie)) {
+  if (options.orphanRule !== false && !jar.get(options.companionCookie)) {
     return { status: "anonymous", endedLegacy: false }
   }
   const read = readV1Session(jar, options.secure, options.nowMs)

@@ -1,3 +1,7 @@
+/**
+ * LEGACY GraphQL checkout documents: only src/lib/data/checkout-graphql.ts
+ * uses them (legacy-token-only sessions). Delete with that file.
+ */
 import { gql } from "@apollo/client"
 
 export const GET_ADDITIONAL_ADDRESS = gql`
@@ -17,7 +21,6 @@ export const GET_ADDITIONAL_ADDRESS = gql`
         postal_code
         country
         state_region
-        roles
         description
       }
     }

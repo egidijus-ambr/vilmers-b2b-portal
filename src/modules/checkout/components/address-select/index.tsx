@@ -10,18 +10,10 @@ import {
 import ChevronDown from "@modules/common/icons/chevron-down"
 import SearchInput from "@modules/common/components/search-input"
 import { useTranslations } from "@lib/i18n"
+import type { CheckoutAddress } from "@lib/furnisystems-sdk/modules/checkout/v1-adapter"
 
-export interface Address {
-  id: number
-  address_1: string
-  address_2: string | null
-  city: string
-  postal_code: string
-  country: string
-  state_region: string | null
-  roles: string | null
-  description: string | null
-}
+/** A saved delivery address (v1 GET /me/addresses or the legacy GraphQL getAddresses). */
+export type Address = CheckoutAddress
 
 interface AddressSelectProps {
   addresses: Address[]
@@ -46,7 +38,6 @@ function matchesSearch(addr: Address, query: string): boolean {
     addr.postal_code,
     addr.country,
     addr.state_region,
-    addr.roles,
   ].some((field) => field?.toLowerCase().includes(lower))
 }
 
@@ -105,7 +96,7 @@ export default function AddressSelect({
                 value={addr}
                 className="px-3 py-3 cursor-pointer hover:bg-gray-100 data-[selected]:bg-gray-50"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-dark-blue">
                       {addr.description || addr.address_1}
@@ -114,18 +105,6 @@ export default function AddressSelect({
                       {formatAddress(addr)}
                     </div>
                   </div>
-                  {addr.roles && (
-                    <div className="flex gap-1 flex-shrink-0">
-                      {addr.roles.split(";").map((role) => (
-                        <span
-                          key={role}
-                          className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-500"
-                        >
-                          {role.trim()}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </ListboxOption>
             ))}

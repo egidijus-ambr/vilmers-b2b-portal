@@ -7,6 +7,7 @@
 // Exits 0 when every case passes, 1 otherwise.
 import {
   effectiveV1Status,
+  hasLoggedInSession,
   selectIdentityTransport,
   selectV1Transport,
 } from "../src/lib/data/v1-transport-rule"
@@ -79,16 +80,21 @@ const me: V1Me = {
 
 async function main() {
   console.log("Shared rule")
-  assert("orphan (v1 cookies, no jwt) -> anonymous", effectiveV1Status("ok", false) === "anonymous" && effectiveV1Status("needs-refresh", false) === "anonymous")
+  assert("v1-only session (v1 cookies, no jwt) keeps its status (no orphan rule)", effectiveV1Status("ok", false) === "ok" && effectiveV1Status("needs-refresh", false) === "needs-refresh" && effectiveV1Status("anonymous", false) === "anonymous")
   assert("with jwt the status is kept", effectiveV1Status("ok", true) === "ok" && effectiveV1Status("needs-refresh", true) === "needs-refresh")
   assert("identity: ok -> v1", selectIdentityTransport("ok", true) === "v1")
   assert("identity: true guest -> guest (no call)", selectIdentityTransport("anonymous", false) === "guest")
   assert("identity: legacy-only -> graphql", selectIdentityTransport("anonymous", true) === "graphql")
   assert("identity: needs-refresh after the on-demand attempt -> graphql", selectIdentityTransport("needs-refresh", true) === "graphql")
   assert("catalogue rule unchanged: guest -> v1", selectV1Transport("anonymous", false) === "v1")
-  assert("orphan through both: catalogue v1 guest, identity guest",
+  assert("v1-only session through both: catalogue v1, identity v1 (a login, not a guest)",
     selectV1Transport(effectiveV1Status("ok", false), false) === "v1" &&
-      selectIdentityTransport(effectiveV1Status("ok", false), false) === "guest")
+      selectIdentityTransport(effectiveV1Status("ok", false), false) === "v1")
+  assert("v1-only session that still needs a refresh: identity graphql (not guest; validateSession then has no token)",
+    selectIdentityTransport(effectiveV1Status("needs-refresh", false), false) === "graphql")
+  assert("logged in: v1 bearer only (v1-only session)", hasLoggedInSession(true, false))
+  assert("logged in: usable legacy token only (legacy-only login)", hasLoggedInSession(false, true))
+  assert("not logged in: neither", !hasLoggedInSession(false, false))
 
   console.log("Adapter: GET /me -> Customer")
   const c = mapV1MeToCustomer(me)

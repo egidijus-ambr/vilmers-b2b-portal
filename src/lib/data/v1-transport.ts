@@ -25,8 +25,10 @@ import {
   resolveV1SessionInHandler,
 } from "@lib/v1-session/server"
 import { getV1SessionForRender } from "@lib/v1-session/render"
+import { isTokenExpired } from "@lib/util/jwt-utils"
 import {
   effectiveV1Status,
+  hasLoggedInSession,
   selectIdentityTransport,
   selectV1Transport,
   type IdentityTransport,
@@ -89,3 +91,21 @@ export const getV1RequestContext = cache(
     }
   }
 )
+
+/**
+ * "Is someone logged in on this request" for gates that used to read only
+ * `_furni_jwt` (the private CMS page gates in the main layout and the
+ * catch-all page): a usable v1 token (also v1-only sessions), or an
+ * unexpired legacy token (legacy-only logins). Who it is, and whether the
+ * page is really visible to them, is still the backend's answer
+ * (getPageByPathAuthed).
+ */
+export async function hasLoggedInSessionForRequest(): Promise<boolean> {
+  const ctx = await getV1RequestContext()
+  let legacyUsable = false
+  if (ctx.hasLegacyJwt) {
+    const jwt = (await cookies()).get(LEGACY_SESSION_COOKIE)?.value
+    legacyUsable = !!jwt && !isTokenExpired(jwt)
+  }
+  return hasLoggedInSession(!!ctx.bearer, legacyUsable)
+}

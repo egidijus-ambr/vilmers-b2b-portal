@@ -3,7 +3,7 @@ import { withV1Session } from "@lib/v1-session/middleware-binding"
 import { isTokenUrlPath } from "@lib/util/token-url-paths"
 import { getPublicOrigin } from "@lib/util/public-origin"
 
-/** The GraphQL (legacy) session cookie; the source of truth for "logged in" until 2c-10. */
+/** The GraphQL (legacy) session cookie; deleted with the v1 session on D5. */
 const LEGACY_SESSION_COOKIE = "_furni_jwt"
 
 // Token landings (/auth/magic-link?token=, /auth/impersonation#code=, ...):
@@ -78,9 +78,9 @@ function detectLanguage(request: NextRequest): SupportedLanguage {
  *     shows the logged-out state;
  *   - anonymous + cleared "none" (no v1 cookie: every pre-2c-3 and every
  *     legacy-link login): nothing;
- *   - orphan (v1 cookies without `_furni_jwt`): the binding logs the v1
- *     session out best-effort and clears both v1 cookies, never refreshes it.
- *     Requires `_furni_jwt` to be SameSite=Lax like the v1 cookies.
+ *   - v1 cookies without `_furni_jwt`: a v1-only login (impersonation
+ *     without a legacy token), refreshed like any other. (Until the checkout
+ *     moved to v1 this was an "orphan", logged out here.)
  */
 export async function middleware(request: NextRequest) {
   // Skip static assets
@@ -141,8 +141,10 @@ export async function middleware(request: NextRequest) {
         })
 
         return response
-      },
-      { companionCookie: LEGACY_SESSION_COOKIE }
+      }
+      // No companionCookie: no orphan rule. A v1 session without
+      // `_furni_jwt` (impersonation without a legacy token) is a login and
+      // is refreshed like any other (src/lib/data/v1-transport-rule.ts).
     )
   }
 

@@ -1,11 +1,11 @@
 import { Metadata } from "next"
-import { headers, cookies } from "next/headers"
+import { headers } from "next/headers"
 
 import { getSessionCustomer } from "@lib/data/session-customer"
 import { getShopSettings } from "@lib/data/shop-settings"
 import { getPageByPath, getPageByPathAuthed } from "@lib/data/pages"
 import { isPrivatePageResult } from "@lib/furnisystems-sdk"
-import { isTokenExpired } from "@lib/util/jwt-utils"
+import { hasLoggedInSessionForRequest } from "@lib/data/v1-transport"
 import { getBaseURL } from "@lib/util/env"
 import Footer from "@modules/layout/templates/footer"
 import Nav from "@modules/layout/templates/nav"
@@ -100,11 +100,11 @@ export default async function PageLayout({
       // current chromeless=false fallback - the page component still enforces
       // the actual auth gate and will redirect to login, so the chrome flash
       // here is irrelevant.
-      const jwt = (await cookies()).get("_furni_jwt")?.value
-      const authedPage =
-        jwt && !isTokenExpired(jwt)
-          ? await getPageByPathAuthed(cmsPath, validLanguage)
-          : null
+      // Logged in = a usable v1 token (incl. v1-only impersonation) or an
+      // unexpired legacy `_furni_jwt` (hasLoggedInSessionForRequest).
+      const authedPage = (await hasLoggedInSessionForRequest())
+        ? await getPageByPathAuthed(cmsPath, validLanguage)
+        : null
       chromeless =
         authedPage && !isPrivatePageResult(authedPage)
           ? Boolean(authedPage.chromeless)

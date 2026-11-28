@@ -14,7 +14,7 @@ import "server-only"
  *         deleteCookie("_furni_jwt")            // BEFORE next(): forwarded too
  *       }
  *       return next({ requestHeaders })         // keeps extra request headers
- *     }, { companionCookie: "_furni_jwt" })
+ *     })   // the portal passes no companionCookie (no orphan rule)
  *   }
  *
  * Rules (2c-3, furnisystems-backend docs/briefs/stage-2c-3.md §2 / B3):
@@ -35,7 +35,8 @@ import "server-only"
  *   - only `anonymous` + `cleared: "all"` (a definitive refresh 401, or a
  *     locally invalid token) is definitive; `cleared: "none"` (no v1 cookie at
  *     all) is the normal state of every pre-2c-3 / legacy-link login;
- *   - orphan rule (`companionCookie`): v1 cookies present while the companion
+ *   - orphan rule (`companionCookie`, OPTIONAL; src/middleware.ts no longer
+ *     passes it since v1-only sessions exist): v1 cookies present while the companion
  *     (`_furni_jwt`) is absent means the GraphQL side ended the login. The
  *     session is NOT refreshed: the binding logs it out best-effort (bounded
  *     by MIDDLEWARE_WAIT_MS, the request keeps running) and clears both v1

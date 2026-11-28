@@ -839,20 +839,24 @@ async function main() {
     )
   })
 
-  await test("impersonation: 200 with pair + legacyToken -> ok; request shape, BFF headers, no Authorization", async () => {
-    const s1 = stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }))
+  await test("impersonation: 200 with a pair -> ok (v1-only); request asks includeLegacyToken false, BFF headers, no Authorization", async () => {
+    const s1 = stubFetch(() => verifyAnswer({}))
     const r = await exchangeV1Impersonation(makeClient(s1.fn), HANDOFF, ctx)
-    ok(r.kind === "ok" && r.tokens.legacyToken === LEGACY_JWT && r.tokens.refreshToken === "V".repeat(43), `ok (${r.kind})`)
-    eq([s1.seen[0].url, s1.seen[0].body], ["http://backend.test/api/v1/auth/impersonation/exchange", { handoffCode: HANDOFF }], "request")
+    ok(r.kind === "ok" && r.tokens.refreshToken === "V".repeat(43) && !("legacyToken" in r.tokens), `ok without legacyToken (${r.kind})`)
+    eq([s1.seen[0].url, s1.seen[0].body], ["http://backend.test/api/v1/auth/impersonation/exchange", { handoffCode: HANDOFF, includeLegacyToken: false }], "request")
     const h = s1.seen[0].headers
     eq([h["x-bff-secret"], h["x-client-ip"]], [SECRET, CLIENT_IP], "BFF headers")
     ok(!Object.keys(h).some((k) => k.toLowerCase() === "authorization"), "no Authorization header")
   })
 
-  await test("impersonation: 2xx without legacyToken / refresh cookie -> error; bad shape -> expired without a call", async () => {
-    eq((await exchangeV1Impersonation(makeClient(stubFetch(() => verifyAnswer({})).fn), HANDOFF, ctx)).kind, "error", "no legacyToken")
-    eq((await exchangeV1Impersonation(makeClient(stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }, false)).fn), HANDOFF, ctx)).kind, "error", "no refresh cookie")
-    const s = stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT }))
+  await test("impersonation: a legacyToken the backend sends anyway is dropped (never stored)", async () => {
+    const r = await exchangeV1Impersonation(makeClient(stubFetch(() => verifyAnswer({ legacyToken: LEGACY_JWT })).fn), HANDOFF, ctx)
+    ok(r.kind === "ok" && !("legacyToken" in r.tokens), `ok, no legacyToken (${r.kind})`)
+  })
+
+  await test("impersonation: 2xx without refresh cookie -> error; bad shape -> expired without a call", async () => {
+    eq((await exchangeV1Impersonation(makeClient(stubFetch(() => verifyAnswer({}, false)).fn), HANDOFF, ctx)).kind, "error", "no refresh cookie")
+    const s = stubFetch(() => verifyAnswer({}))
     eq((await exchangeV1Impersonation(makeClient(s.fn), "not-a-code", ctx)).kind, "expired", "bad shape")
     eq(s.seen.length, 0, "nothing sent for a bad shape")
   })
@@ -1063,6 +1067,22 @@ async function main() {
     eq(forwardedOf(response), "", "nothing forwarded")
   })
 
+  await test("middleware without companionCookie (the portal): v1-only session -> refreshed, never logged out", async () => {
+    const t0 = bindingBackend.login()
+    const [refreshBefore, logoutBefore] = [bindingBackend.refreshCalls, bindingBackend.logoutCalls]
+    const request = new NextRequest("http://portal.test/en/products", { headers: { cookie: `${LOC.refresh}=${t0}; ${LOC.access}=${A_OLD}` } })
+    let kind = ""
+    let ended = true
+    const response = await mw.withV1Session(request, ({ result, orphanEnded, next }) => {
+      kind = result.kind
+      ended = orphanEnded
+      return next()
+    })
+    eq([kind, ended], ["ok", false], "a login, not an orphan")
+    eq([bindingBackend.refreshCalls - refreshBefore, bindingBackend.logoutCalls - logoutBefore], [1, 0], "one refresh, no logout")
+    ok(!!response.cookies.get(LOC.refresh)?.value && response.cookies.get(LOC.refresh)?.value !== t0, "rotated refresh cookie set")
+  })
+
   await test("middleware: orphan with a hung backend -> bounded wait, cleared anyway", async () => {
     globalThis.fetch = (() => new Promise(() => undefined)) as unknown as typeof fetch
     try {
@@ -1136,6 +1156,33 @@ async function main() {
     const m = memoryJar({ [V1_ACCESS_COOKIE]: jwt(NOW + 3600_000, "od-orphan"), [V1_REFRESH_COOKIE]: be.login() })
     eq(await resolveV1SessionOnDemand(makeClient(be.fetch), m.jar, ctx, od()), { status: "anonymous", endedLegacy: false }, "result")
     eq([be.refreshCalls, be.logoutCalls, m.writes.length], [0, 0, 0], "no refresh, no logout, no write (the middleware ends it)")
+  })
+
+  await test("on-demand, orphanRule false (the portal): v1-only session with a usable token -> ok, no call, no write", async () => {
+    const be = new FakeBackend(() => clock)
+    const a = jwt(NOW + 3600_000, "od-v1only")
+    const m = memoryJar({ [V1_ACCESS_COOKIE]: a, [V1_REFRESH_COOKIE]: be.login() })
+    eq(await resolveV1SessionOnDemand(makeClient(be.fetch), m.jar, ctx, od({ orphanRule: false })), { status: "ok", accessToken: a, refreshed: false }, "result")
+    eq([be.refreshCalls, be.logoutCalls, m.writes.length], [0, 0, 0], "untouched")
+  })
+
+  await test("on-demand, orphanRule false: v1-only session with an expired token -> refreshed, no _furni_jwt written", async () => {
+    const be = new FakeBackend(() => clock)
+    const t0 = be.login()
+    const m = memoryJar({ [V1_ACCESS_COOKIE]: A_OLD, [V1_REFRESH_COOKIE]: t0 })
+    const r = await resolveV1SessionOnDemand(makeClient(be.fetch), m.jar, ctx, od({ orphanRule: false }))
+    ok(r.status === "ok" && r.refreshed, `result ${JSON.stringify(r)}`)
+    ok(m.store[V1_REFRESH_COOKIE].value !== t0, "refresh cookie rotated")
+    ok(!(OD_COMPANION in m.store), "no _furni_jwt appears")
+    eq(be.refreshCalls, 1, "one backend call")
+  })
+
+  await test("on-demand, orphanRule false: v1-only session, definitive refresh 401 -> anonymous, v1 cookies cleared", async () => {
+    const be = new FakeBackend(() => clock)
+    const m = memoryJar({ [V1_ACCESS_COOKIE]: A_OLD, [V1_REFRESH_COOKIE]: "U".repeat(43) })
+    const r = await resolveV1SessionOnDemand(makeClient(be.fetch), m.jar, ctx, od({ orphanRule: false }))
+    eq(r.status, "anonymous", "result")
+    eq([m.store[V1_ACCESS_COOKIE]?.value ?? "", m.store[V1_REFRESH_COOKIE]?.value ?? ""], ["", ""], "both v1 cookies cleared")
   })
 
   await test("on-demand: expired access token -> refreshed, both cookies rotated on this response", async () => {

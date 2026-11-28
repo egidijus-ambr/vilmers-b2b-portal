@@ -1,18 +1,23 @@
 "use client"
 
-import { useState, useCallback, useEffect, useImperativeHandle, forwardRef } from "react"
+import { useState, useCallback, useEffect, useImperativeHandle, useRef, forwardRef } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { useCart } from "@lib/context/cart-context"
 import CustomerSelector from "@modules/layout/components/customer-selector"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { fetchCustomerAddresses, placeOrder, fetchDefaultPaymentMethod } from "@lib/data/checkout"
-import { removeCartItemAction } from "@lib/data/carts"
+import { fetchCustomerAddresses, placeCheckoutOrderAction } from "@lib/data/checkout"
+import type { PlaceOrderResult } from "@lib/data/checkout-types"
+import {
+  isSavedAddressUnchanged,
+  toCalendarDay,
+  type CheckoutFailure,
+} from "@lib/furnisystems-sdk/modules/checkout/v1-adapter"
 import { useTranslations } from "@lib/i18n"
 import { paletteErrorMessage } from "@lib/fabric-palettes/palette-error-message"
 import DeliveryAddressForm, { AddressFormData } from "@modules/checkout/components/delivery-address-form"
 import ShippingDetails from "@modules/checkout/components/shipping-details"
 import { Address } from "@modules/checkout/components/address-select"
-import { FurnisystemsCartItem } from "@lib/furnisystems-sdk/modules/cart/types"
+import { placeLegacyGraphqlOrder } from "./legacy-graphql-order"
 
 export interface CheckoutFormHandle {
   placeOrder: () => Promise<void>
@@ -20,54 +25,6 @@ export interface CheckoutFormHandle {
 
 export interface CheckoutFormState {
   isSubmitting: boolean
-}
-
-function buildAdvancedProductData(item: FurnisystemsCartItem) {
-  if (!item.product_container?.advanced_product) return undefined
-
-  const fabricCombinationFabrics = item.cartItemFabrics
-    ?.filter(
-      (f) => f.fabric?.id != null && f.fabric_group?.id != null && f.combination_option?.id != null
-    )
-    .map((f) => ({
-      fabricId: f.fabric!.id,
-      fabric_groupId: f.fabric_group!.id,
-      optionId: f.combination_option!.id,
-    }))
-
-  const fabricCombination =
-    item.fabricCombination?.id != null
-      ? {
-          id: item.fabricCombination.id,
-          fabrics: fabricCombinationFabrics ?? [],
-        }
-      : undefined
-
-  const additional_components = item.additional_components?.length
-    ? item.additional_components.map((c) => ({ id: c.id }))
-    : undefined
-
-  const componentsByModule =
-    Array.isArray(item.components_by_module) && item.components_by_module.length > 0
-      ? item.components_by_module.map((m) => ({
-          additionalComponentId: m.additionalComponentId,
-          groupCode: m.groupCode,
-        }))
-      : undefined
-
-  const data = {
-    advanced_product_type: item.advanced_product_type ?? undefined,
-    selected_sofa_combinations: item.selected_sofa_combinations ?? undefined,
-    fabric_code: item.fabric_code ?? undefined,
-    fabric_group: item.fabric_group?.id != null ? { id: item.fabric_group.id } : undefined,
-    fabric: item.fabric?.id != null ? { id: item.fabric.id } : undefined,
-    fabricCombination,
-    additional_components,
-    componentsByModule,
-  }
-
-  const hasAny = Object.values(data).some((v) => v !== undefined)
-  return hasAny ? data : undefined
 }
 
 interface CheckoutFormProps {
@@ -78,7 +35,7 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
   const router = useRouter()
   const params = useParams()
   const languageCode = params.languageCode as string
-  const { cart, items } = useCart()
+  const { cart, items, refreshCart } = useCart()
   const { t: tc } = useTranslations("common")
   const { actingCustomer: customer, isAgentOrAdmin } = useActingCustomer() as {
     actingCustomer: any
@@ -96,7 +53,11 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
   const [deliveryDate, setDeliveryDate] = useState<Date | null>(null)
   const [showErrors, setShowErrors] = useState(false)
   const [submitAttempt, setSubmitAttempt] = useState(0)
-  const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null)
+  const [selectedSavedAddress, setSelectedSavedAddress] = useState<Address | null>(null)
+  const [addressesFailed, setAddressesFailed] = useState(false)
+  // Set synchronously on the first click: a double click (or Enter + click)
+  // never sends a second request while one is in flight.
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     onStateChange?.({ isSubmitting })
@@ -108,17 +69,28 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
 
   useEffect(() => {
     if (!customer?.id) return
-    fetchCustomerAddresses(Number(customer.id)).then(setAddresses)
+    let cancelled = false
+    fetchCustomerAddresses(Number(customer.id))
+      .then((result) => {
+        if (cancelled) return
+        setAddresses(result.ok ? result.addresses : [])
+        setAddressesFailed(!result.ok)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAddresses([])
+        setAddressesFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [customer?.id])
 
-  useEffect(() => {
-    fetchDefaultPaymentMethod().then(setPaymentMethodId)
-  }, [])
-
   const handleAddressReady = useCallback(
-    (data: AddressFormData, isValid: boolean) => {
+    (data: AddressFormData, isValid: boolean, selected: Address | null) => {
       setAddressData(data)
       setIsAddressValid(isValid)
+      setSelectedSavedAddress(selected)
     },
     []
   )
@@ -135,119 +107,107 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
     return () => clearTimeout(timer)
   }, [submitAttempt])
 
+  /** Translated text for a failed order (v1 problem kinds, legacy errors). */
+  function failureMessage(failure: CheckoutFailure): string {
+    const palette = paletteErrorMessage(tc, failure.code, failure.items)
+    if (palette) return palette
+    switch (failure.kind) {
+      case "cart-changed":
+        return failure.message || tc("checkout-cart-changed")
+      case "cart-gone":
+        return tc("checkout-cart-not-available")
+      case "unprocessable":
+        return failure.message || tc("checkout-place-order-failed")
+      case "session":
+        return tc("checkout-session-expired")
+      case "unconfirmed":
+        return tc("checkout-order-unconfirmed")
+      default:
+        if (failure.code === "NO_PAYMENT_METHOD") return tc("checkout-no-payment-method")
+        // Legacy GraphQL errors keep showing their message, as before.
+        return failure.message || tc("checkout-place-order-failed")
+    }
+  }
+
   async function handlePlaceOrder() {
+    if (submittingRef.current) return
+
     if (needsActingCustomer) {
       setError(tc("checkout-select-customer-required"))
       return
     }
 
-    if (!isAddressValid || !orderType) {
+    if (!isAddressValid || !orderType || !addressData) {
       setShowErrors(true)
       setSubmitAttempt((n) => n + 1)
       return
     }
 
-    if (!paymentMethodId) {
-      setError(tc("checkout-no-payment-method"))
-      return
-    }
-
+    submittingRef.current = true
     setIsSubmitting(true)
     setError(null)
 
-    const totalPrice = items.reduce(
-      (sum, item) => sum + (item.price ?? 0) * (item.quantity ?? 1),
-      0
-    )
-
-    const orderItems = items.map((item) => ({
-      product_container: { id: item.productContainerId },
-      quantity: item.quantity ?? 1,
-      price: item.price ?? 0,
-      sku: item.fabric_code || "",
-      product_type: item.product_container?.advanced_product ? "advanced" : "single",
-      shipping_price: 0,
-      expected_delivery_date: deliveryDate?.toISOString() || new Date().toISOString(),
-      shipping_method: { id: 6 },
-      status: "PENDING",
-      reference: item.reference,
-      advanced_product_data: buildAdvancedProductData(item),
-      metadata: null,
-    }))
-
+    let navigating = false
     try {
-      const result = await placeOrder({
-        shipping_address: {
-          phone_number: customer?.phone || "",
-          country: addressData.country,
-          city: addressData.city,
-          postal_code: addressData.postal_code,
-          state_region: addressData.state_region || "",
-          address_1: addressData.address_1,
-          address_2: addressData.address_2 || "",
-        },
-        billing_address: {
-          phone_number: customer?.phone || "",
-          country: addressData.country,
-          city: addressData.city,
-          postal_code: addressData.postal_code,
-          state_region: addressData.state_region || "",
-          address_1: addressData.address_1,
-          address_2: addressData.address_2 || "",
-        },
-        payment_method: { id: paymentMethodId },
-        purchased_by: {
-          name: customer?.name || "",
-          surname: customer?.surname || "",
-          email: customer?.email || "",
-          account_code: customer?.account_code || undefined,
-          buying_as_company: true,
-          customer_accountId: customer?.customer_account?.id,
-          default_phone_number: customer?.phone || "",
-        },
-        discount_applied: 0,
-        sub_total_price: totalPrice,
-        total_shipping_price: 0,
-        total_price_without_VAT: totalPrice,
-        total_price: totalPrice,
-        order_items: orderItems,
-        company_name: customer?.b2b_company_name || "",
-        order_locale: languageCode.toLowerCase(),
-        hostname: window.location.hostname,
-        metadata: { address_name: addressData.address_name },
-        price_multiplier: 1,
-        order_type: orderType,
-        preferred_delivery_date: deliveryDate?.toISOString() || undefined,
-        shopId: { id: 1 },
-      })
-
-      if (result.success && result.orderId) {
-        try {
-          // The order was placed through GraphQL; the lines are removed from
-          // the cart they were read from (v1 needs the cart id in the path).
-          if (!cart) throw new Error("No active cart")
-          const cartId = cart.id
-          const results = await Promise.all(
-            items.map((item) => removeCartItemAction(cartId, item.id))
-          )
-          const failed = results.find((r) => !r.ok)
-          if (failed && !failed.ok) throw new Error(failed.error.message)
-        } catch (clearErr) {
-          console.error("[CheckoutForm] Cart clear failed:", clearErr)
+      let result: PlaceOrderResult
+      try {
+        // v1 first; the server answers `useGraphql` for a legacy-only
+        // session (nothing sent), and only then the legacy path runs.
+        result = await placeCheckoutOrderAction({
+          cartId: cart?.id != null ? Number(cart.id) : 0,
+          locale: languageCode,
+          orderType,
+          deliveryDay: toCalendarDay(deliveryDate),
+          savedAddressId:
+            selectedSavedAddress && isSavedAddressUnchanged(selectedSavedAddress, addressData)
+              ? selectedSavedAddress.id
+              : null,
+          address: addressData,
+        })
+        if (!result.success && result.useGraphql) {
+          result = await placeLegacyGraphqlOrder({
+            cartId: cart?.id != null ? Number(cart.id) : null,
+            items,
+            customer,
+            addressData,
+            orderType,
+            deliveryDate,
+            languageCode,
+          })
         }
-        window.location.href = `/${languageCode}/account/orders/details/${result.orderId}?placed=1`
-        return
-      } else {
-        setError(
-          paletteErrorMessage(tc, result.success ? undefined : result.code, result.success ? undefined : result.items) ||
-            (result.success ? null : result.error) ||
-            tc("checkout-place-order-failed")
-        )
+      } catch {
+        // The server action itself got no answer: the order may exist.
+        // No automatic retry; reload the cart (empty = it went through). A
+        // manual retry of the same cart is safe on v1 (the server replays).
+        result = {
+          success: false,
+          failure: { kind: "unconfirmed", reloadCart: true },
+        }
       }
-    } catch (err: any) {
-      setError(err.message || tc("checkout-place-order-failed"))
+
+      if (result.success) {
+        navigating = true
+        // Full navigation: the cart context reloads (v1 emptied the cart in
+        // the order transaction; the legacy path removed the lines itself).
+        window.location.href = `/${languageCode}/account/orders/details/${encodeURIComponent(
+          String(result.orderId)
+        )}?placed=1`
+        return
+      }
+      if (result.useGraphql) {
+        setError(tc("checkout-place-order-failed"))
+        return
+      }
+      setError(failureMessage(result.failure))
+      if (result.failure.reloadCart) {
+        refreshCart().catch(() => undefined)
+      }
     } finally {
-      setIsSubmitting(false)
+      // Kept set through the success navigation (no second click meanwhile).
+      if (!navigating) {
+        submittingRef.current = false
+        setIsSubmitting(false)
+      }
     }
   }
 
@@ -299,6 +259,9 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
       </div>
 
       <div className="bg-white pb-6 p-4 md:p-6">
+        {addressesFailed && (
+          <p className="text-sm text-red-500 mb-4">{tc("checkout-addresses-load-failed")}</p>
+        )}
         <DeliveryAddressForm
           addresses={addresses}
           onAddressReady={handleAddressReady}

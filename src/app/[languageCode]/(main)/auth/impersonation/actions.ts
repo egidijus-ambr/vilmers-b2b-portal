@@ -7,8 +7,8 @@ import { sdk } from "@lib/config"
 import {
   consumeReturnToCookie,
   getCacheTag,
+  removeAuthToken,
   removeCartId,
-  setAuthToken,
   setCacheId,
 } from "@lib/data/cookies"
 import { getShopSettings } from "@lib/data/shop-settings"
@@ -49,9 +49,10 @@ export type ImpersonationState =
  *   3. on success: end the previous v1 session of this browser (this session
  *      only, D5; it reads the OLD refresh cookie, so it runs before the
  *      store), clear the previous login's acting-customer, "show all
- *      products", cart and return-to cookies, then store the v1 pair and the
- *      legacy `_furni_jwt` from the same exchange answer, drop the caches and
- *      redirect to a target computed here (never from the request).
+ *      products", cart and return-to cookies and the previous `_furni_jwt`,
+ *      then store the v1 pair (a v1-only session: the exchange is sent with
+ *      includeLegacyToken: false), drop the caches and redirect to a target
+ *      computed here (never from the request).
  *
  * Never logs the code or a token.
  */
@@ -94,8 +95,11 @@ export async function exchangeImpersonationAction(
   // Clears it; a return-to left by the previous login is never honoured.
   await consumeReturnToCookie()
 
+  // v1-only session: no legacy token is requested or stored, and a
+  // `_furni_jwt` left by the previous login of this browser is deleted so
+  // nothing (GraphQL arms, the legacy BFF branches) can act as that login.
+  await removeAuthToken()
   await storeV1TokensInAction(outcome.tokens)
-  await setAuthToken(outcome.tokens.legacyToken)
 
   const newCacheId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
   await setCacheId(newCacheId)

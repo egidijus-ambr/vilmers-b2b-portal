@@ -266,5 +266,10 @@
   "checkout-back-to-address-selection": "← Retour à la sélection d'adresse",
   "checkout-select-an-address": "Sélectionnez une adresse",
   "checkout-search-addresses": "Rechercher des adresses...",
-  "checkout-no-addresses": "Aucune adresse trouvée"
+  "checkout-no-addresses": "Aucune adresse trouvée",
+  "checkout-cart-changed": "Votre panier a changé. Veuillez le vérifier et passer la commande à nouveau.",
+  "checkout-cart-not-available": "Ce panier n'est plus disponible. Votre panier a été rechargé.",
+  "checkout-session-expired": "Votre session a expiré. Veuillez recharger la page et vous reconnecter.",
+  "checkout-order-unconfirmed": "Nous n'avons pas pu confirmer votre commande. Veuillez vérifier vos commandes avant de réessayer.",
+  "checkout-addresses-load-failed": "Les adresses enregistrées n'ont pas pu être chargées. Veuillez recharger la page ou saisir une nouvelle adresse."
 }

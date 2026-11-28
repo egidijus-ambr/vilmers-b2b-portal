@@ -114,7 +114,7 @@ export async function logoutV1SessionInAction() {
 
 /**
  * Route handlers and server actions: the v1 access token for this call,
- * refreshing on demand (./on-demand.ts: orphan rule, D5, not-writable ->
+ * refreshing on demand (./on-demand.ts: D5, not-writable ->
  * "needs-refresh" without any backend call, so it is also safe to call from a
  * server-component render, where it never refreshes).
  */
@@ -122,11 +122,16 @@ export async function resolveV1SessionInHandler(): Promise<V1OnDemandResult> {
   return resolveV1SessionOnDemand(client(), await nextCookieJar(), await requestContext(), {
     secure: secure(),
     companionCookie: LEGACY_SESSION_COOKIE,
+    // v1-only sessions (impersonation without a legacy token) are logins.
+    orphanRule: false,
     waitMs: ACTION_WAIT_MS,
   })
 }
 
-/** The GraphQL (legacy) session cookie, the companion of the v1 session. */
+/**
+ * The GraphQL (legacy) session cookie. Present for magic-link logins (both
+ * tokens) and legacy-only logins; absent for v1-only impersonation.
+ */
 export const LEGACY_SESSION_COOKIE = "_furni_jwt"
 
 /** Request context for postAuth callers (2c-3 verify, 2c-4 exchange). */

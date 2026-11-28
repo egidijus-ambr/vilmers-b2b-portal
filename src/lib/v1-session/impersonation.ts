@@ -10,8 +10,10 @@ import "server-only"
  *   POST /api/v1/admin/customers/:id/impersonation   (saas-admin-ui, staff)
  *     201 { handoffCode, portalUrl, expiresIn }: 60 s, single use, bound to
  *     (staffId, customerId, the staff browser's IP).
- *   POST /api/v1/auth/impersonation/exchange  { handoffCode }   (this BFF)
- *     200 { accessToken, expiresIn, legacyToken, session } + the refresh
+ *   POST /api/v1/auth/impersonation/exchange
+ *       { handoffCode, includeLegacyToken: false }                (this BFF)
+ *     200 { accessToken, expiresIn, session } (no legacyToken: nothing
+ *     legacy is minted; the portal runs this session on v1 only) + the refresh
  *     token in Set-Cookie (an impersonation session, 8 h absolute);
  *     401 UNAUTHENTICATED for unknown / used / expired / IP-mismatched codes
  *     and for targets no longer allowed; 400 when an Authorization header is
@@ -39,8 +41,8 @@ export function isHandoffCodeShape(code: unknown): code is string {
 }
 
 export type ImpersonationExchangeOutcome =
-  /** A usable pair WITH the GraphQL transition token. */
-  | { kind: "ok"; tokens: V1Tokens & { legacyToken: string } }
+  /** A usable v1 pair (no legacy token is requested). */
+  | { kind: "ok"; tokens: V1Tokens }
   /** 401: unknown, used, expired, other IP, or the target is no longer allowed. */
   | { kind: "expired" }
   /** 429, 5xx, network, timeout, config: the code may still be unused. */
@@ -56,20 +58,23 @@ export async function exchangeV1Impersonation(
   if (!isHandoffCodeShape(handoffCode)) return { kind: "expired" }
   const response = await client.postAuth(
     "/auth/impersonation/exchange",
-    { handoffCode },
+    { handoffCode, includeLegacyToken: false },
     ctx
   )
   if (isTransientFailure(response)) return { kind: "unavailable" }
   if (response.ok) {
     const requestId = response.headers.get("x-request-id")
     const tokens = await parseTokenResponse(response)
-    if (!tokens || !tokens.legacyToken) {
+    if (!tokens) {
       console.warn("[impersonation] exchange answered 2xx without a usable token pair", {
         requestId: requestId ?? null,
       })
       return { kind: "error" }
     }
-    return { kind: "ok", tokens: tokens as V1Tokens & { legacyToken: string } }
+    // A legacyToken would only be sent if the backend ignored the flag; it
+    // is never stored (the session is v1-only either way).
+    const { legacyToken: _ignored, ...v1Tokens } = tokens
+    return { kind: "ok", tokens: v1Tokens }
   }
   const failure = await classifyFailure(response)
   if (failure.kind === "rejected") {

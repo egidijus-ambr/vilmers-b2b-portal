@@ -61,7 +61,8 @@ export function describeV1Error(error: unknown): string {
  *   graphql -> `graphql()` (the unchanged legacy path)
  *   v1      -> `v1(bearer)`; a v1 401 re-routes this one call to `graphql()`
  *              (the token was not usable after all; the legacy `_furni_jwt`
- *              may still be); any other failure is logged and `onError(e)`
+ *              may still be; without a `_furni_jwt` - a v1-only session -
+ *              the 401 goes to `onError`); any other failure is logged and `onError(e)`
  *              decides (fail closed: no data, never another identity).
  */
 export async function runIdentityCall<T>(
@@ -80,6 +81,12 @@ export async function runIdentityCall<T>(
     return await calls.v1(ctx.bearer)
   } catch (error) {
     if (isV1ProblemError(error) && error.status === 401) {
+      // A v1-only session (no `_furni_jwt`) has nothing to fall back to:
+      // GraphQL without a token would be a guest call. Fail closed.
+      if (!ctx.hasLegacyJwt) {
+        console.warn(`[me-v1] ${label}: 401 on a v1-only session, no fallback`)
+        return calls.onError(error)
+      }
       console.warn(`[me-v1] ${label}: 401, using the GraphQL path`)
       return calls.graphql()
     }

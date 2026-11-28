@@ -266,5 +266,10 @@
   "checkout-back-to-address-selection": "← Back to address selection",
   "checkout-select-an-address": "Select an address",
   "checkout-search-addresses": "Search addresses...",
-  "checkout-no-addresses": "No addresses found"
+  "checkout-no-addresses": "No addresses found",
+  "checkout-cart-changed": "Your cart has changed. Please review it and place the order again.",
+  "checkout-cart-not-available": "This cart is no longer available. Your cart has been reloaded.",
+  "checkout-session-expired": "Your session has expired. Please reload the page and sign in again.",
+  "checkout-order-unconfirmed": "We could not confirm your order. Please check your orders before trying again.",
+  "checkout-addresses-load-failed": "Saved addresses could not be loaded. Please reload the page or enter a new address."
 }
