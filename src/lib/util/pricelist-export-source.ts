@@ -132,7 +132,9 @@ export async function resolveExportSource(
     onError: (error) => {
       // exportComboFromV1's own mismatch error is already classified.
       if (error instanceof ExportProblemError) throw error
-      // 401 never gets here (runIdentityCall re-routed it to `graphql`).
+      // A 401 gets here only without a `_furni_jwt` (v1-only session, or a
+      // v1 session that needs a refresh: runIdentityCall fails closed);
+      // with one it was re-routed to `graphql`.
       throw exportErrorFromV1(error) ?? new ExportProblemError("fetch_failed", 502)
     },
   })

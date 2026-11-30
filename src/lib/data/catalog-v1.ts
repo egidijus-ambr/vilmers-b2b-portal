@@ -13,7 +13,6 @@ import "server-only"
  * cache, so a customer-specific answer can never be shared.
  */
 import {
-  isV1ProblemError,
   v1DataGet,
   withActingRetry,
   withActingRetryIfStale,
@@ -46,6 +45,7 @@ import {
   isActingStaleFor,
 } from "./v1-acting"
 import { getV1RequestContext } from "./v1-transport"
+import { dispatchCatalogListing } from "./v1-dispatch"
 import { getShowAllProductsCookie } from "./show-all-products"
 
 /** Portal listing page size (v1 default too); quick search uses 4. */
@@ -86,12 +86,17 @@ async function catalogGet<T>(
 /**
  * Runs the v1 call when this request's transport is v1, else (or after a
  * v1 401 while a legacy session exists) the GraphQL one.
+ *   graphql       -> GraphQL ONLY with a `_furni_jwt`; without one (a v1
+ *   transport        session that needs a refresh this request could not
+ *                    make) -> empty(), nothing sent
  *   401           -> the "usable token" premise was false: GraphQL for this
- *                    call (the legacy `_furni_jwt` may still be valid; with
- *                    none, GraphQL is the guest catalogue, as before).
+ *                    call when a legacy `_furni_jwt` exists (it may still be
+ *                    valid); without one -> empty() (the guest catalogue
+ *                    would be another audience's products and prices)
  *   anything else -> logged, and the same empty answer the GraphQL SDK
  *   (403/404/429/  methods return on failure, so the user sees what they
  *    5xx/network)   see today on a backend error (an empty listing).
+ * The dispatch itself is ./v1-dispatch.ts dispatchCatalogListing (unit-tested).
  */
 export async function runCatalogListing<T>(
   label: string,
@@ -99,25 +104,7 @@ export async function runCatalogListing<T>(
   graphql: () => Promise<T>,
   empty: () => T
 ): Promise<T> {
-  const ctx = await getV1RequestContext()
-  if (ctx.transport === "graphql") return graphql()
-  try {
-    return await v1(ctx.bearer)
-  } catch (error) {
-    if (isV1ProblemError(error) && error.status === 401) {
-      console.warn(`[catalog-v1] ${label}: 401, using the GraphQL path`)
-      return graphql()
-    }
-    console.error(
-      `[catalog-v1] ${label} failed:`,
-      isV1ProblemError(error)
-        ? `${error.status} ${error.code ?? ""} ${error.requestId ?? ""}`.trim()
-        : error instanceof Error
-        ? error.message
-        : "unknown error"
-    )
-    return empty()
-  }
+  return dispatchCatalogListing(await getV1RequestContext(), label, v1, graphql, empty)
 }
 
 const seg = (s: string) => encodeURIComponent(s)

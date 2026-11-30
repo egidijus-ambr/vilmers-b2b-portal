@@ -5,12 +5,28 @@
 // Run with: pnpm verify:identity-v1
 //   (= node --conditions=react-server -r sucrase/register scripts/verify-identity-v1.ts)
 // Exits 0 when every case passes, 1 otherwise.
+// `@lib/*` for src/lib/data/v1-dispatch.ts (sucrase does not read tsconfig paths).
+const Module = require("module")
+const nodePath = require("path")
+const srcLib = nodePath.join(__dirname, "..", "src", "lib")
+const originalResolve = Module._resolveFilename
+Module._resolveFilename = function (request: string, ...rest: unknown[]) {
+  const mapped = request.startsWith("@lib/") ? nodePath.join(srcLib, request.slice(5)) : request
+  return originalResolve.call(this, mapped, ...rest)
+}
+
 import {
   effectiveV1Status,
   hasLoggedInSession,
+  legacyGraphqlFallback,
   selectIdentityTransport,
   selectV1Transport,
 } from "../src/lib/data/v1-transport-rule"
+import {
+  NO_USABLE_SESSION_CODE,
+  dispatchIdentityCall,
+  type DispatchContext,
+} from "../src/lib/data/v1-dispatch"
 import {
   SHOW_ALL_PRODUCTS_PERMISSION,
   isV1ImpersonationSession,
@@ -95,6 +111,65 @@ async function main() {
   assert("logged in: v1 bearer only (v1-only session)", hasLoggedInSession(true, false))
   assert("logged in: usable legacy token only (legacy-only login)", hasLoggedInSession(false, true))
   assert("not logged in: neither", !hasLoggedInSession(false, false))
+
+  console.log("Identity dispatch (runIdentityCall): GraphQL only with a _furni_jwt")
+  {
+    const run = async (ctx: DispatchContext, v1Error: unknown | null) => {
+      const n = { v1: 0, graphql: 0, guest: 0, onError: 0 }
+      let errorSeen: unknown = undefined
+      const out = await dispatchIdentityCall<string>(ctx, "test", {
+        v1: async () => {
+          n.v1++
+          if (v1Error) throw v1Error
+          return "v1"
+        },
+        graphql: async () => {
+          n.graphql++
+          return "graphql"
+        },
+        guest: () => {
+          n.guest++
+          return "guest"
+        },
+        onError: (e) => {
+          n.onError++
+          errorSeen = e
+          return "error"
+        },
+      })
+      return { out, n, errorSeen }
+    }
+    const on401 = new V1ProblemError({ status: 401, code: "UNAUTHENTICATED" })
+    const v1Ctx = (hasLegacyJwt: boolean): DispatchContext => ({
+      transport: "v1", identity: "v1", bearer: "tok", hasLegacyJwt,
+    })
+    const refreshCtx = (hasLegacyJwt: boolean): DispatchContext => ({
+      transport: "graphql", identity: "graphql", bearer: null, hasLegacyJwt,
+    })
+    const a = await run(v1Ctx(true), on401)
+    assert("401 + legacy cookie -> graphql", a.out === "graphql" && a.n.graphql === 1 && a.n.onError === 0)
+    const b = await run(v1Ctx(false), on401)
+    assert("401 + no legacy cookie -> onError(the 401), graphql NOT called",
+      b.out === "error" && b.n.graphql === 0 && b.errorSeen === on401)
+    const c = await run(refreshCtx(true), null)
+    assert("graphql transport (legacy-only / needs-refresh) + legacy cookie -> graphql, v1 not called",
+      c.out === "graphql" && c.n.graphql === 1 && c.n.v1 === 0)
+    const d = await run(refreshCtx(false), null)
+    assert("needs-refresh + no legacy cookie -> onError, graphql NOT called, v1 NOT called",
+      d.out === "error" && d.n.graphql === 0 && d.n.v1 === 0 && d.n.onError === 1)
+    assert("  ... onError gets a synthetic 401 NO_USABLE_SESSION",
+      d.errorSeen instanceof V1ProblemError &&
+        (d.errorSeen as V1ProblemError).status === 401 &&
+        (d.errorSeen as V1ProblemError).code === NO_USABLE_SESSION_CODE)
+    const e = await run({ transport: "v1", identity: "guest", bearer: null, hasLegacyJwt: false }, null)
+    assert("true guest -> guest(), nothing sent", e.out === "guest" && e.n.v1 === 0 && e.n.graphql === 0)
+    const f = await run(v1Ctx(true), new V1ProblemError({ status: 503 }))
+    assert("v1 503 (legacy cookie or not) -> onError, never graphql", f.out === "error" && f.n.graphql === 0)
+    const g = await run(v1Ctx(false), null)
+    assert("v1 ok -> v1 answer", g.out === "v1" && g.n.graphql === 0)
+    assert("legacyGraphqlFallback: cookie -> graphql, none -> none",
+      legacyGraphqlFallback(true) === "graphql" && legacyGraphqlFallback(false) === "none")
+  }
 
   console.log("Adapter: GET /me -> Customer")
   const c = mapV1MeToCustomer(me)

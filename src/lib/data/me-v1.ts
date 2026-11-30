@@ -13,7 +13,6 @@ import "server-only"
  */
 import { cache } from "react"
 import {
-  isV1ProblemError,
   v1DataGet,
   type V1Query,
 } from "@lib/furnisystems-sdk/client/v1-data"
@@ -27,6 +26,7 @@ import type {
   V1Palette,
 } from "@lib/furnisystems-sdk/modules/customer/v1-adapter"
 import { getV1RequestContext } from "./v1-transport"
+import { describeV1Error, dispatchIdentityCall, type IdentityCalls } from "./v1-dispatch"
 
 const restApiUrl = () => process.env.NEXT_PUBLIC_BACKEND_REST_API || ""
 
@@ -46,53 +46,28 @@ function meGet<T>(
   )
 }
 
-/** Short, token-free description of a v1 failure for the logs. */
-export function describeV1Error(error: unknown): string {
-  if (isV1ProblemError(error)) {
-    return `${error.status} ${error.code ?? ""} ${error.requestId ?? ""}`.trim()
-  }
-  return error instanceof Error ? error.name : "unknown error"
-}
+export { describeV1Error }
 
 /**
  * Runs an identity read on the transport of this request
  * (./v1-transport-rule.ts selectIdentityTransport):
  *   guest   -> `guest()` (no backend call)
- *   graphql -> `graphql()` (the unchanged legacy path)
+ *   graphql -> `graphql()` (the unchanged legacy path) ONLY with a
+ *              `_furni_jwt`; without one (a v1 session that needs a refresh
+ *              this request could not make) -> `onError` with a synthetic
+ *              401 (./v1-dispatch.ts NO_USABLE_SESSION_CODE), nothing sent
  *   v1      -> `v1(bearer)`; a v1 401 re-routes this one call to `graphql()`
  *              (the token was not usable after all; the legacy `_furni_jwt`
  *              may still be; without a `_furni_jwt` - a v1-only session -
  *              the 401 goes to `onError`); any other failure is logged and `onError(e)`
  *              decides (fail closed: no data, never another identity).
+ * The dispatch itself is ./v1-dispatch.ts dispatchIdentityCall (unit-tested).
  */
 export async function runIdentityCall<T>(
   label: string,
-  calls: {
-    v1: (bearer: string) => Promise<T>
-    graphql: () => Promise<T>
-    guest: () => T | Promise<T>
-    onError: (error: unknown) => T | Promise<T>
-  }
+  calls: IdentityCalls<T>
 ): Promise<T> {
-  const ctx = await getV1RequestContext()
-  if (ctx.identity === "guest") return calls.guest()
-  if (ctx.identity === "graphql" || !ctx.bearer) return calls.graphql()
-  try {
-    return await calls.v1(ctx.bearer)
-  } catch (error) {
-    if (isV1ProblemError(error) && error.status === 401) {
-      // A v1-only session (no `_furni_jwt`) has nothing to fall back to:
-      // GraphQL without a token would be a guest call. Fail closed.
-      if (!ctx.hasLegacyJwt) {
-        console.warn(`[me-v1] ${label}: 401 on a v1-only session, no fallback`)
-        return calls.onError(error)
-      }
-      console.warn(`[me-v1] ${label}: 401, using the GraphQL path`)
-      return calls.graphql()
-    }
-    console.error(`[me-v1] ${label} failed:`, describeV1Error(error))
-    return calls.onError(error)
-  }
+  return dispatchIdentityCall(await getV1RequestContext(), label, calls)
 }
 
 /** GET /me WITHOUT the acting header: the caller itself (GraphQL getMe). */

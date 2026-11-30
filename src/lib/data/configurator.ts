@@ -10,7 +10,7 @@ import { isV1ProblemError } from "@lib/furnisystems-sdk/client/v1-data"
 import { v1ConfiguratorData } from "./catalog-v1"
 import { describeV1Error, v1GetAuthSession } from "./me-v1"
 import { getV1RequestContext } from "./v1-transport"
-import { selectConfiguratorTransport } from "./v1-transport-rule"
+import { legacyGraphqlFallback, selectConfiguratorTransport } from "./v1-transport-rule"
 
 export type ConfiguratorDataResult = {
   data: any
@@ -34,7 +34,8 @@ export type ConfiguratorDataResult = {
  * client's `paletteIds` argument is ignored on this path and the server's
  * list is used for applyPaletteColors. `data` keeps the GraphQL shape.
  *
- * GraphQL (unchanged): legacy-only sessions, a v1 401, and - the one extra
+ * GraphQL (unchanged): legacy-only sessions, a v1 401 (only with a
+ * `_furni_jwt` to send; without one -> null, fail closed), and - the one extra
  * condition, selectConfiguratorTransport - a login with prices disabled
  * (`features.prices === false`): v1 would serve it null amounts that the
  * configurator and add-to-cart cannot price. There the price list is the
@@ -70,6 +71,12 @@ export async function getConfiguratorDataAction(
       pricesFeature = session.features?.prices ?? null
     } catch (error) {
       if (isV1ProblemError(error) && error.status === 401) {
+        // GraphQL only with a `_furni_jwt` to send; without one (a v1-only
+        // session) fail closed: a token-less call would price for a guest.
+        if (legacyGraphqlFallback(ctx.hasLegacyJwt) === "none") {
+          console.warn("[configurator] auth/session 401 without a legacy token, no fallback")
+          return null
+        }
         console.warn("[configurator] auth/session 401, using the GraphQL path")
         return getConfiguratorDataGraphql(productContainerId, language, paletteIds)
       }
@@ -101,6 +108,11 @@ export async function getConfiguratorDataAction(
     }
   } catch (error) {
     if (isV1ProblemError(error) && error.status === 401) {
+      // As above: GraphQL only with a `_furni_jwt`, else fail closed.
+      if (legacyGraphqlFallback(ctx.hasLegacyJwt) === "none") {
+        console.warn("[configurator] 401 without a legacy token, no fallback")
+        return null
+      }
       console.warn("[configurator] 401, using the GraphQL path")
       return getConfiguratorDataGraphql(productContainerId, language, paletteIds)
     }

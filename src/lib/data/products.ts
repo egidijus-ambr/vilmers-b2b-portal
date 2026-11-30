@@ -10,6 +10,7 @@ import { getRegion, retrieveRegion } from "./regions"
 import { ContentBlock, ProductContainer } from "@lib/furnisystems-sdk"
 import { runCatalogListing, v1ContentBlockProducts } from "./catalog-v1"
 import { getV1RequestContext } from "./v1-transport"
+import { legacyGraphqlFallback } from "./v1-transport-rule"
 
 export const listProducts = async ({
   pageParam = 1,
@@ -153,7 +154,11 @@ export async function enrichContentBlocksWithProducts(
   // carried here (possibly from a cached CMS page) is not used.
   // GraphQL requests keep the original single pass (one customer filter for
   // all blocks); runCatalogListing below only re-routes a v1 401 per block.
-  if ((await getV1RequestContext()).transport === "graphql") {
+  // Only with a `_furni_jwt` to send: without one (a v1 session that needs a
+  // refresh) the per-block runCatalogListing path answers each grid empty and
+  // sends nothing.
+  const ctx = await getV1RequestContext()
+  if (ctx.transport === "graphql" && legacyGraphqlFallback(ctx.hasLegacyJwt) === "graphql") {
     return enrichContentBlocksWithProductsGraphql(blocks, language)
   }
   return Promise.all(

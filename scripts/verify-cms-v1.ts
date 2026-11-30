@@ -6,10 +6,23 @@
 // retry). No backend, no network: fetch is a stub.
 // Run with: pnpm verify:cms-v1
 // Exits 0 when every case passes, 1 otherwise.
+// `@lib/*` for src/lib/data/v1-dispatch.ts (sucrase does not read tsconfig paths).
+const Module = require("module")
+const nodePath = require("path")
+const srcLib = nodePath.join(__dirname, "..", "src", "lib")
+const originalResolve = Module._resolveFilename
+Module._resolveFilename = function (request: string, ...rest: unknown[]) {
+  const mapped = request.startsWith("@lib/") ? nodePath.join(srcLib, request.slice(5)) : request
+  return originalResolve.call(this, mapped, ...rest)
+}
+
 import {
+  legacyGraphqlFallback,
   selectConfiguratorTransport,
   selectV1Transport,
 } from "../src/lib/data/v1-transport-rule"
+import { GUEST_CONTEXT, dispatchCmsCall } from "../src/lib/data/v1-dispatch"
+import type { V1RequestContext } from "../src/lib/data/v1-transport"
 import {
   mapV1ProductDetail,
   type V1ProductDetail,
@@ -178,6 +191,74 @@ async function main() {
   assert("v1, prices DISABLED -> graphql", selectConfiguratorTransport("v1", false) === "graphql")
   assert("rule composes with the shared rule (legacy-only -> graphql)",
     selectConfiguratorTransport(selectV1Transport("anonymous", true), true) === "graphql")
+
+  console.log("CMS dispatch (runCmsCall): GraphQL only with a _furni_jwt, else the guest v1 read")
+  {
+    // v1Errors[i]: what the i-th v1 call throws (null = it answers).
+    const run = async (ctx: V1RequestContext, v1Errors: (unknown | null)[]) => {
+      const n = { v1: 0, graphql: 0, onError: 0 }
+      const bearers: (string | null)[] = []
+      const ctxs: V1RequestContext[] = []
+      let errorSeen: unknown = undefined
+      const out = await dispatchCmsCall<string>(ctx, "test", {
+        v1: async (bearer, c) => {
+          const err = v1Errors[n.v1++] ?? null
+          bearers.push(bearer)
+          ctxs.push(c)
+          if (err) throw err
+          return bearer ? "v1-session" : "v1-guest"
+        },
+        graphql: async () => {
+          n.graphql++
+          return "graphql"
+        },
+        onError: (e) => {
+          n.onError++
+          errorSeen = e
+          return "error"
+        },
+      })
+      return { out, n, bearers, ctxs, errorSeen }
+    }
+    const on401 = new V1ProblemError({ status: 401, code: "UNAUTHENTICATED" })
+    const session = (hasLegacyJwt: boolean): V1RequestContext => ({
+      transport: "v1", identity: "v1", bearer: "tok", hasLegacyJwt,
+    })
+    const refresh = (hasLegacyJwt: boolean): V1RequestContext => ({
+      transport: "graphql", identity: "graphql", bearer: null, hasLegacyJwt,
+    })
+    const a = await run(session(true), [on401])
+    assert("401 + legacy cookie -> graphql", a.out === "graphql" && a.n.graphql === 1 && a.n.v1 === 1)
+    const b = await run(session(false), [on401, null])
+    assert("401 + no legacy cookie -> guest v1 read (no bearer), graphql NOT called",
+      b.out === "v1-guest" && b.n.graphql === 0 && b.n.v1 === 2 &&
+        b.bearers[1] === null && b.ctxs[1] === GUEST_CONTEXT)
+    const c = await run(session(false), [on401, new V1ProblemError({ status: 503 })])
+    assert("401 + no legacy cookie, guest read 503 -> onError, graphql NOT called",
+      c.out === "error" && c.n.graphql === 0 && c.n.v1 === 2)
+    const d = await run(GUEST_CONTEXT, [on401])
+    assert("401 on a guest read (no bearer) -> onError, no second read, graphql NOT called",
+      d.out === "error" && d.n.graphql === 0 && d.n.v1 === 1 && d.errorSeen === on401)
+    const priv = new V1ProblemError({ status: 401, code: "PRIVATE_PAGE" })
+    const e = await run(session(true), [priv])
+    assert("401 PRIVATE_PAGE -> onError (unchanged), never graphql", e.out === "error" && e.n.graphql === 0)
+    const f = await run(refresh(true), [])
+    assert("graphql transport (legacy-only / needs-refresh) + legacy cookie -> graphql, v1 not called",
+      f.out === "graphql" && f.n.graphql === 1 && f.n.v1 === 0)
+    const g = await run(refresh(false), [null])
+    assert("needs-refresh + no legacy cookie -> guest v1 read, graphql NOT called",
+      g.out === "v1-guest" && g.n.graphql === 0 && g.n.v1 === 1 && g.bearers[0] === null)
+    const h = await run(refresh(false), [new V1ProblemError({ status: 401 })])
+    assert("needs-refresh + no legacy cookie, guest read 401 -> onError, graphql NOT called",
+      h.out === "error" && h.n.graphql === 0 && h.n.v1 === 1)
+    const i = await run(session(false), [new V1ProblemError({ status: 404 })])
+    assert("v1 404 -> onError (unchanged)", i.out === "error" && i.n.graphql === 0 && i.n.v1 === 1)
+  }
+
+  console.log("Legacy fallback helper (pages.ts and configurator.ts 401 arms)")
+  assert("legacy cookie -> graphql", legacyGraphqlFallback(true) === "graphql")
+  assert("no legacy cookie -> none (pages: null; configurator: null; nothing sent)",
+    legacyGraphqlFallback(false) === "none")
 
   console.log("Product page adapter")
   const p = mapV1ProductDetail(detail)

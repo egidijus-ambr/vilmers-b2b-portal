@@ -20,14 +20,9 @@ import "server-only"
  *            sessions and after a v1 401. Never cached across requests.
  *            No acting header: the CMS routes do not depend on it.
  */
-import {
-  isV1ProblemError,
-  v1DataGet,
-  v1DataPost,
-  type V1Query,
-} from "@lib/furnisystems-sdk/client/v1-data"
-import { describeV1Error } from "./me-v1"
+import { v1DataGet, v1DataPost, type V1Query } from "@lib/furnisystems-sdk/client/v1-data"
 import { getV1RequestContext, type V1RequestContext } from "./v1-transport"
+import { GUEST_CONTEXT, dispatchCmsCall, type CmsCalls } from "./v1-dispatch"
 
 const restApiUrl = () => process.env.NEXT_PUBLIC_BACKEND_REST_API || ""
 
@@ -75,38 +70,26 @@ export async function cmsRequestContext(): Promise<V1RequestContext> {
   try {
     return await getV1RequestContext()
   } catch {
-    return { transport: "v1", identity: "guest", bearer: null, hasLegacyJwt: false }
+    return GUEST_CONTEXT
   }
 }
 
 /**
  * Runs a session-dependent CMS read on this request's transport:
- *   graphql transport -> graphql()
- *   v1                -> v1(bearer | null); a v1 401 -> graphql() for this
- *                        call; any other failure -> logged, onError(e)
- *                        (fail closed: what a GraphQL error gave, i.e. no
- *                        page / empty list / null settings).
+ *   graphql transport -> graphql() ONLY with a `_furni_jwt`; without one (a
+ *                        v1 session that needs a refresh this request could
+ *                        not make) -> the guest v1 read, v1(null, guest ctx)
+ *   v1                -> v1(bearer | null); a v1 401 (not PRIVATE_PAGE) ->
+ *                        graphql() for this call with a `_furni_jwt`, else
+ *                        the guest v1 read (onError when the call already
+ *                        was the guest read); any other failure (also of the
+ *                        guest read) -> logged, onError(e) (fail closed:
+ *                        what a GraphQL error gave, i.e. no page / empty
+ *                        list / null settings).
+ * The guest answer only lacks private pages / private link targets, so it
+ * never shows a customer more than their own answer would.
+ * The dispatch itself is ./v1-dispatch.ts dispatchCmsCall (unit-tested).
  */
-export async function runCmsCall<T>(
-  label: string,
-  calls: {
-    v1: (bearer: string | null, ctx: V1RequestContext) => Promise<T>
-    graphql: () => Promise<T>
-    onError: (error: unknown) => T
-  }
-): Promise<T> {
-  const ctx = await cmsRequestContext()
-  if (ctx.transport === "graphql") return calls.graphql()
-  try {
-    return await calls.v1(ctx.bearer, ctx)
-  } catch (error) {
-    if (isV1ProblemError(error) && error.status === 401 && error.code !== "PRIVATE_PAGE") {
-      console.warn(`[cms-v1] ${label}: 401, using the GraphQL path`)
-      return calls.graphql()
-    }
-    if (!(isV1ProblemError(error) && error.status === 404)) {
-      console.error(`[cms-v1] ${label} failed:`, describeV1Error(error))
-    }
-    return calls.onError(error)
-  }
+export async function runCmsCall<T>(label: string, calls: CmsCalls<T>): Promise<T> {
+  return dispatchCmsCall(await cmsRequestContext(), label, calls)
 }

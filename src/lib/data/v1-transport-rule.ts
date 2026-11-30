@@ -38,8 +38,11 @@
  *       refresh-on-demand attempt (src/lib/v1-session/on-demand.ts: renders
  *       cannot refresh; route handlers and server actions can). Also
  *       `needs-refresh` WITHOUT `_furni_jwt`: not a true guest (the refresh
- *       token belongs to a login), and GraphQL without a token is the guest
- *       catalogue / logged-out state anyway, exactly as before.
+ *       token belongs to a login). "graphql" there only names the
+ *       non-v1 branch: NO GraphQL request is sent without a `_furni_jwt`
+ *       (legacyGraphqlFallback; every dispatcher gates its GraphQL entry on
+ *       it): catalogue / configurator / identity fail closed for that one
+ *       request, CMS reads take the guest v1 read (./v1-dispatch.ts).
  *   A v1-only session (v1 cookies, no `_furni_jwt`: an impersonation
  *   exchanged with `includeLegacyToken: false`, src/lib/v1-session/
  *   impersonation.ts, or an old JWT-shaped magic link, which is verified on
@@ -56,8 +59,10 @@
  *   never sends GraphQL createNewOrder (selectCheckoutTransport).
  *
  * A v1 401 on a call made under "v1" re-routes that one call to the GraphQL
- * path (the "usable token" premise was false). Every other v1 failure fails
- * closed on the v1 path (no data), never by switching identity.
+ * path (the "usable token" premise was false) when a `_furni_jwt` is present
+ * (legacyGraphqlFallback); without one it fails closed (CMS: guest v1
+ * read). Every other v1 failure fails closed on the v1 path (no data), never
+ * by switching identity.
  *
  * TEMPORARY. Delete the GraphQL path once every session has a usable v1
  * access token (impersonation on v1 = 2c-4 is live, then the 2c-5 soak and
@@ -195,6 +200,27 @@ export function selectCheckoutTransport(
   if (identity === "v1" && hasBearer) return "v1"
   if (identity !== "guest" && hasLegacyJwt) return "graphql"
   return "no-session"
+}
+
+/**
+ * Whether a call that would take the GraphQL path may actually send it:
+ * ONLY with a `_furni_jwt` to send. Without one, GraphQL would go out
+ * token-less (a guest call for a logged-in user, and an error once the
+ * backend denies GraphQL to everything but legacy sessions). Used at every
+ * GraphQL entry of the dispatchers (./v1-dispatch.ts, ./pages.ts,
+ * ./configurator.ts, ./products.ts):
+ *   - a v1 401 (the token was not usable after all), and
+ *   - the "graphql" transport itself, which is also chosen for a v1 session
+ *     that `needs-refresh` (a server-component render cannot refresh; a
+ *     handler whose refresh came back "unavailable"), with or without
+ *     `_furni_jwt`.
+ * "none": the caller fails closed (or, for CMS reads, takes the guest v1
+ * read); see the dispatcher.
+ */
+export type LegacyFallback = "graphql" | "none"
+
+export function legacyGraphqlFallback(hasLegacyJwt: boolean): LegacyFallback {
+  return hasLegacyJwt ? "graphql" : "none"
 }
 
 export function checkoutTransportOnV1Unauthorized(

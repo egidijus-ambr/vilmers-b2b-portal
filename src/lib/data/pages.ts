@@ -21,6 +21,7 @@ import {
   v1SharedGet,
 } from "./cms-v1"
 import { describeV1Error } from "./me-v1"
+import { legacyGraphqlFallback } from "./v1-transport-rule"
 
 /*
  * CMS pages on REST v1 (slice 5). Transport per ./v1-transport-rule.ts.
@@ -49,8 +50,8 @@ import { describeV1Error } from "./me-v1"
  *               401 answers a guest 404 for a private page (not-found for
  *               everyone). V1_PAGE_SCHEMA_VERSION was bumped (v1p2) so guest
  *               404s cached from such a backend are not served afterwards.
- *   other 401   GraphQL for that call. Other v1 failures: no page (not-found),
- *               never cached.
+ *   other 401   GraphQL for that call, only with a `_furni_jwt` (else no
+ *               page). Other v1 failures: no page (not-found), never cached.
  */
 
 const PAGE_CACHE_TAG = "cms-pages"
@@ -90,6 +91,16 @@ async function sharedPageLookup(
   }
 }
 
+/**
+ * The anonymous lookups take their GraphQL path only on the "graphql"
+ * transport WITH a `_furni_jwt` (legacy-only sessions, as before). A v1
+ * session that needs a refresh and has no `_furni_jwt` gets the cached guest
+ * v1 answer, which is exactly what an "ok" session gets here (these lookups
+ * never send a bearer), instead of a token-less GraphQL call.
+ */
+const legacyGraphqlOnly = (ctx: { transport: string; hasLegacyJwt: boolean }) =>
+  ctx.transport === "graphql" && legacyGraphqlFallback(ctx.hasLegacyJwt) === "graphql"
+
 /** Guest lookups by code / slug never yield the sentinel (other routes 404). */
 const asPage = (r: PageResult | null): Page | null =>
   r && !("restricted" in r) ? (r as Page) : null
@@ -99,7 +110,7 @@ export const getPageByCode = async (
   language?: string
 ): Promise<Page | null> => {
   const ctx = await cmsRequestContext()
-  if (ctx.transport === "graphql") return getPageByCodeGraphql(code, language)
+  if (legacyGraphqlOnly(ctx)) return getPageByCodeGraphql(code, language)
   if (!isSupportedLanguage(language)) return null
   const lang = v1Lang(language)
   const cached = unstable_cache(
@@ -138,7 +149,7 @@ export const getPageBySlug = async (
   language?: string
 ): Promise<Page | null> => {
   const ctx = await cmsRequestContext()
-  if (ctx.transport === "graphql") return getPageBySlugGraphql(slug, language)
+  if (legacyGraphqlOnly(ctx)) return getPageBySlugGraphql(slug, language)
   if (!isSupportedLanguage(language)) return null
   const lang = v1Lang(language)
   const cached = unstable_cache(
@@ -187,7 +198,7 @@ export const getPageByPath = async (
   language: string
 ): Promise<PageResult | null> => {
   const ctx = await cmsRequestContext()
-  if (ctx.transport === "graphql") return getPageByPathGraphql(path, language)
+  if (legacyGraphqlOnly(ctx)) return getPageByPathGraphql(path, language)
   if (!isSupportedLanguage(language)) return null
   const lang = v1Lang(language)
   const cached = unstable_cache(
@@ -204,8 +215,12 @@ export const getPageByPath = async (
     ) {
       // A 401 other than PRIVATE_PAGE (that one is the cached sentinel,
       // sharedPageLookup): cannot happen without a bearer; the generic rule
-      // then (the old anonymous GraphQL lookup).
-      return getPageByPathGraphql(path, language)
+      // then (the old anonymous GraphQL lookup), only with a `_furni_jwt`.
+      if (legacyGraphqlFallback(ctx.hasLegacyJwt) === "graphql") {
+        return getPageByPathGraphql(path, language)
+      }
+      console.warn(`[cms-v1] page ${path}: 401 without a legacy token, no fallback`)
+      return null
     }
     console.error(`Error fetching page with path "${path}":`, describeV1Error(error))
     return null
@@ -243,7 +258,8 @@ function getPageByPathGraphql(
 //
 // v1: GET /catalog/pages/by-path with the session's bearer. GraphQL
 // (legacy-only sessions, a v1 session without a bearer, a v1 401 other than
-// PRIVATE_PAGE): the token-authenticated GraphQL lookup, unchanged.
+// PRIVATE_PAGE): the token-authenticated GraphQL lookup, unchanged, ONLY
+// with a `_furni_jwt` to send; without one -> null (nothing sent).
 export const getPageByPathAuthed = cache(
   async (path: string, language: string): Promise<PageResult | null> => {
     const ctx = await cmsRequestContext()
@@ -268,8 +284,18 @@ export const getPageByPathAuthed = cache(
           )
           return null
         }
-        console.warn(`[cms-v1] page ${path}: 401, using the GraphQL path`)
+        if (legacyGraphqlFallback(ctx.hasLegacyJwt) === "graphql") {
+          console.warn(`[cms-v1] page ${path}: 401, using the GraphQL path`)
+        }
       }
+    }
+    // The token-authenticated GraphQL lookup needs a `_furni_jwt` to send:
+    // without one it would be the anonymous lookup (never the private page).
+    // null = the callers' "stale or forged token" answer (redirect to login
+    // with returnTo; the layout keeps its chrome).
+    if (legacyGraphqlFallback(ctx.hasLegacyJwt) === "none") {
+      console.warn(`[cms-v1] page ${path}: no usable v1 token and no legacy token, no fallback`)
+      return null
     }
     try {
       const authHeaders: Record<string, string> = {

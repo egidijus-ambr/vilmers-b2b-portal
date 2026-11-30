@@ -6,7 +6,18 @@
 //   (= node --conditions=react-server -r sucrase/register scripts/verify-catalog-v1.ts;
 //    the react-server condition resolves `server-only` to its empty module.)
 // Exits 0 when every case passes, 1 otherwise.
+// `@lib/*` for src/lib/data/v1-dispatch.ts (sucrase does not read tsconfig paths).
+const Module = require("module")
+const nodePath = require("path")
+const srcLib = nodePath.join(__dirname, "..", "src", "lib")
+const originalResolve = Module._resolveFilename
+Module._resolveFilename = function (request: string, ...rest: unknown[]) {
+  const mapped = request.startsWith("@lib/") ? nodePath.join(srcLib, request.slice(5)) : request
+  return originalResolve.call(this, mapped, ...rest)
+}
+
 import { selectV1Transport as selectCatalogTransport } from "../src/lib/data/v1-transport-rule"
+import { dispatchCatalogListing, type DispatchContext } from "../src/lib/data/v1-dispatch"
 import {
   emptyFacets,
   emptyProductsPage,
@@ -41,8 +52,57 @@ async function main() {
   assert("legacy-only / impersonated (no v1, jwt) -> graphql",
     selectCatalogTransport("anonymous", true) === "graphql")
   assert("needs-refresh, jwt -> graphql", selectCatalogTransport("needs-refresh", true) === "graphql")
-  assert("needs-refresh, no jwt -> graphql (not a true guest)",
+  assert("needs-refresh, no jwt -> graphql branch (not a true guest; the dispatcher sends nothing without a jwt)",
     selectCatalogTransport("needs-refresh", false) === "graphql")
+
+  console.log("Catalogue dispatch (runCatalogListing): GraphQL only with a _furni_jwt")
+  {
+    const run = async (ctx: DispatchContext, v1Error: unknown | null) => {
+      const n = { v1: 0, graphql: 0, empty: 0 }
+      const out = await dispatchCatalogListing<string>(
+        ctx,
+        "test",
+        async () => {
+          n.v1++
+          if (v1Error) throw v1Error
+          return "v1"
+        },
+        async () => {
+          n.graphql++
+          return "graphql"
+        },
+        () => {
+          n.empty++
+          return "empty"
+        }
+      )
+      return { out, n }
+    }
+    const on401 = new V1ProblemError({ status: 401, code: "UNAUTHENTICATED" })
+    const v1Ctx = (bearer: string | null, hasLegacyJwt: boolean): DispatchContext => ({
+      transport: "v1", identity: bearer ? "v1" : "guest", bearer, hasLegacyJwt,
+    })
+    const refreshCtx = (hasLegacyJwt: boolean): DispatchContext => ({
+      transport: "graphql", identity: "graphql", bearer: null, hasLegacyJwt,
+    })
+    const a = await run(v1Ctx("tok", true), on401)
+    assert("401 + legacy cookie -> graphql", a.out === "graphql" && a.n.graphql === 1 && a.n.empty === 0)
+    const b = await run(v1Ctx("tok", false), on401)
+    assert("401 + no legacy cookie -> empty, graphql NOT called (no guest catalogue either)",
+      b.out === "empty" && b.n.graphql === 0 && b.n.v1 === 1)
+    const c = await run(v1Ctx(null, false), on401)
+    assert("401 on a true guest's call -> empty, graphql NOT called", c.out === "empty" && c.n.graphql === 0)
+    const d = await run(refreshCtx(true), null)
+    assert("graphql transport (legacy-only / needs-refresh) + legacy cookie -> graphql, v1 not called",
+      d.out === "graphql" && d.n.graphql === 1 && d.n.v1 === 0)
+    const e = await run(refreshCtx(false), null)
+    assert("needs-refresh + no legacy cookie -> empty, graphql NOT called, v1 NOT called",
+      e.out === "empty" && e.n.graphql === 0 && e.n.v1 === 0)
+    const f = await run(v1Ctx("tok", true), new V1ProblemError({ status: 404 }))
+    assert("v1 404 -> empty, never graphql (unchanged)", f.out === "empty" && f.n.graphql === 0)
+    const g = await run(v1Ctx(null, false), null)
+    assert("true guest -> v1 (guest catalogue, unchanged)", g.out === "v1")
+  }
 
   console.log("Adapter: card")
   const advanced: V1ProductCard = {
