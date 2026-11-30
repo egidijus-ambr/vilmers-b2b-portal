@@ -148,7 +148,7 @@ export async function resizeForEmbed(
 // the next within a single export. Without this, a missing binary would
 // retry (and re-fail, and re-log) the same dynamic import for every one of
 // the ~300+ distinct URLs a real batch can see, rather than once.
-type SharpModule = typeof import("sharp")
+type SharpModule = typeof import("sharp").default
 let sharpPromise: Promise<SharpModule | null> | undefined
 
 function loadSharp(): Promise<SharpModule | null> {
