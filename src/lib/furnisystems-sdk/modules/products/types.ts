@@ -334,6 +334,13 @@ export interface PricelistExportSofaFormBlueprint {
 export interface PricelistExportSofaForm {
   id: number
   name: string | null
+  // `type` + `metadata.group` drive the module row order (pricelist-workbook.ts
+  // sortSofaFormsLikeConfiguratorDrawer, the configurator drawer's own sort).
+  // v1 serves `metadata` as `{ group }` only; GraphQL serves the whole JSON.
+  // Optional: an answer from an older backend lacks both (every form then
+  // falls into "Other modules", ordered by width / length / code).
+  type?: string | null
+  metadata?: { group?: unknown } | null
   code: string | null
   dimensions: PricelistExportDimensions | null
   package_dimensions: PricelistExportPackageDimension[]

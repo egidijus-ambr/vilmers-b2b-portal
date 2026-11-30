@@ -628,6 +628,10 @@ const GET_SOFA_PRICELIST_EXPORT_PRODUCTS = gql`
         ) {
           id
           name
+          # type + metadata.group: the module row order (pricelist-workbook.ts
+          # sortSofaFormsLikeConfiguratorDrawer)
+          type
+          metadata
           code
           dimensions {
             width

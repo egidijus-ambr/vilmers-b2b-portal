@@ -1490,6 +1490,122 @@ function writeDataRow(
   }
 }
 
+// ===== Module row order (sofa sheets) =====
+//
+// A sofa sheet lists its modules in EXACTLY the order the B2B configurator's
+// "add a module" drawer shows them — a faithful port of
+// src/modules/products/components/configurator/sofa-modules-drawer.tsx
+// (GROUPS_ORDER, getModuleGroup and the `moduleGroups` useMemo). Keep the two
+// in step: a change to the drawer's grouping or comparator must be mirrored
+// here. Rule:
+//   1. modules are bucketed by `metadata.group` (missing -> "Other modules"),
+//      buckets in first-appearance order (Object.entries of a plain object,
+//      exactly as the drawer builds them),
+//   2. buckets are sorted by their index in GROUPS_ORDER (an unknown group
+//      name is -1, i.e. it sorts BEFORE "Modules", ties keep bucket order),
+//   3. within a bucket: width asc, then (length ?? height) asc, then code
+//      (localeCompare, numeric) when both have one, else type.
+// The input order (ties of the stable sort) is the data's own sofa_forms
+// order — id ascending on v1 (backend pricelistExport.service.ts), as the
+// configurator's v1 read (catalogProduct.service.ts configuratorSelect).
+// The drawer's group headers and its price-for-the-selected-fabric filter
+// are NOT reproduced: the sheet keeps every module priced on the list, one
+// flat list, in the drawer's sequence.
+const CONFIGURATOR_DRAWER_GROUPS_ORDER = [
+  "Modules",
+  "Corners and Openends",
+  "Modules With Armrest",
+  "Modules With Left Armrest",
+  "Modules With Right Armrest",
+  "Combinations",
+  "Other modules",
+]
+
+function configuratorDrawerGroupOf(form: PricelistExportSofaForm): string {
+  return (
+    ((form.metadata as Record<string, any> | null | undefined)?.group as
+      | string
+      | undefined) ?? "Other modules"
+  )
+}
+
+export function sortSofaFormsLikeConfiguratorDrawer(
+  forms: PricelistExportSofaForm[]
+): PricelistExportSofaForm[] {
+  const grouped: Record<string, PricelistExportSofaForm[]> = {}
+  for (const form of forms) {
+    const group = configuratorDrawerGroupOf(form)
+    if (!grouped[group]) grouped[group] = []
+    grouped[group].push(form)
+  }
+  return Object.entries(grouped)
+    .map(([group, items]) => ({
+      group,
+      items: [...items].sort((a, b) => {
+        const wDiff = (a.dimensions?.width ?? 0) - (b.dimensions?.width ?? 0)
+        if (wDiff !== 0) return wDiff
+        const lDiff =
+          (a.dimensions?.length ?? a.dimensions?.height ?? 0) -
+          (b.dimensions?.length ?? b.dimensions?.height ?? 0)
+        if (lDiff !== 0) return lDiff
+        if (a.code && b.code)
+          return a.code.localeCompare(b.code, undefined, { numeric: true })
+        return (a.type ?? "").localeCompare(b.type ?? "")
+      }),
+    }))
+    .sort(
+      (a, b) =>
+        CONFIGURATOR_DRAWER_GROUPS_ORDER.indexOf(a.group) -
+        CONFIGURATOR_DRAWER_GROUPS_ORDER.indexOf(b.group)
+    )
+    .flatMap(({ items }) => items)
+}
+
+// ===== Per-sheet price columns =====
+//
+// The workbook-wide pool (`sortedGroupNumbers`, see buildPricelistWorkbook)
+// is narrowed PER SHEET to the group numbers this product actually writes a
+// price into, so a price column that would be empty in every row of the
+// sheet (header included) is not rendered at all. Derived from exactly what
+// the row writers emit, not from the raw data:
+//   sofa       writeDataRow writes priceByGroup.get(g) for every pool g ->
+//              every group_number on any of the sheet's form price rows
+//   component  writeComponentDataRow writes priceByGroup.get(g), or a flat
+//              price into the pool's FIRST column -> the priceByGroup keys of
+//              every data row, plus pool[0] when any row has a flat price
+// Filtering the pool (never re-sorting it) keeps the columns in pool order,
+// and a flat price still lands on pool[0] — which, being the smallest number,
+// is then also the sheet's first column. A sheet that would keep NO column
+// (nothing priced at all — not admitted in practice: v1 / GraphQL only send
+// priced modules and buildComponentRows only priced rows) keeps the whole
+// pool, i.e. today's layout.
+function resolveSheetGroupNumbers(
+  sortedGroupNumbers: number[],
+  isSofa: boolean,
+  advancedProduct: PricelistExportAdvancedProduct,
+  componentRows: ComponentSheetRow[]
+): number[] {
+  const used = new Set<number>()
+  if (isSofa) {
+    for (const form of advancedProduct.sofa_forms) {
+      for (const row of form.form_price_fabric_category) {
+        used.add(row.fabrice_price_category.group_number)
+      }
+    }
+  } else {
+    for (const row of componentRows) {
+      if (row.kind !== "data") continue
+      if (row.priceByGroup) {
+        for (const g of Array.from(row.priceByGroup.keys())) used.add(g)
+      } else if (row.flatPrice != null && sortedGroupNumbers.length > 0) {
+        used.add(sortedGroupNumbers[0])
+      }
+    }
+  }
+  const narrowed = sortedGroupNumbers.filter((g) => used.has(g))
+  return narrowed.length > 0 ? narrowed : sortedGroupNumbers
+}
+
 /**
  * Computes the single scale factor a sheet's module-blueprint thumbnails
  * should ALL be drawn at (see BlueprintEmbedContext / BLUEPRINT_USABLE_*_PX
@@ -2841,6 +2957,8 @@ interface RenderableProduct {
   advancedProduct: PricelistExportAdvancedProduct
   isSofa: boolean
   componentRows: ComponentSheetRow[]
+  /** This sheet's price columns (resolveSheetGroupNumbers): the pool minus every column no row of the sheet prices. */
+  sheetGroupNumbers: number[]
   productName: string
   sheetName: string
 }
@@ -3067,6 +3185,12 @@ export async function buildPricelistWorkbook(
       advancedProduct,
       isSofa,
       componentRows,
+      sheetGroupNumbers: resolveSheetGroupNumbers(
+        sortedGroupNumbers,
+        isSofa,
+        advancedProduct,
+        componentRows
+      ),
       productName: resolveProductName(advancedProduct, product.id),
       sheetName: "",
     })
@@ -3173,8 +3297,14 @@ export async function buildPricelistWorkbook(
   }
 
   for (const renderableProduct of orderedRenderableProducts) {
-    const { advancedProduct, isSofa, componentRows, productName, sheetName } =
-      renderableProduct
+    const {
+      advancedProduct,
+      isSofa,
+      componentRows,
+      sheetGroupNumbers,
+      productName,
+      sheetName,
+    } = renderableProduct
 
     const sheet = workbook.addWorksheet(sheetName, {
       views: [{ showGridLines: false }],
@@ -3186,7 +3316,7 @@ export async function buildPricelistWorkbook(
     cfg.columnWidths.forEach((width, i) => {
       sheet.getColumn(i + 1).width = width
     })
-    sortedGroupNumbers.forEach((_, i) => {
+    sheetGroupNumbers.forEach((_, i) => {
       sheet.getColumn(cfg.fixedColumnCount + i + 1).width = GROUP_COLUMN_WIDTH
     })
 
@@ -3317,14 +3447,14 @@ export async function buildPricelistWorkbook(
     // Extends at least 6 columns past the first price column (7 total,
     // e.g. E:K) — or further, to the LAST actual price column, on a sheet
     // with more than 6 (see writeHeaderRows/writeDataRow's own `lastCol`
-    // for the identical `cfg.fixedColumnCount + sortedGroupNumbers.length`
-    // expression this mirrors). `sortedGroupNumbers` is always at least
+    // for the identical `cfg.fixedColumnCount + sheetGroupNumbers.length`
+    // expression this mirrors). `sheetGroupNumbers` is always at least
     // 1-long (see PRICE_ONLY_GROUP_NUMBER's own doc comment for the
     // empty-pool sentinel), so a sheet with just the one flat "PRICE"
     // column still gets the full 7-column-wide merge, not a 1-column one.
     const nameLastCol = Math.max(
       nameFirstCol + 6,
-      cfg.fixedColumnCount + sortedGroupNumbers.length
+      cfg.fixedColumnCount + sheetGroupNumbers.length
     )
     const nameRow = sheet.getRow(PRODUCT_NAME_ROW)
     nameRow.getCell(nameFirstCol).value = productName
@@ -3342,7 +3472,7 @@ export async function buildPricelistWorkbook(
       firstComponentRow?.kind === "section" && firstComponentRow.isCombinedHeader
         ? firstComponentRow
         : null
-    writeHeaderRows(sheet, sortedGroupNumbers, cfg, combinedHeader?.label ?? "MODULES")
+    writeHeaderRows(sheet, sheetGroupNumbers, cfg, combinedHeader?.label ?? "MODULES")
     // Per-sheet B9/C9 multiplier input — gated by cfg.showMultiplierRow
     // (see resolveRenderConfig's doc comment for why the Info sheet's own
     // master multiplier row is unaffected by this flag).
@@ -3365,13 +3495,17 @@ export async function buildPricelistWorkbook(
         scale: blueprintScale,
       }
 
+      // The configurator drawer's module order (see
+      // sortSofaFormsLikeConfiguratorDrawer), not the data's id order.
       let rowNumber = DATA_START_ROW
-      for (const form of advancedProduct.sofa_forms) {
+      for (const form of sortSofaFormsLikeConfiguratorDrawer(
+        advancedProduct.sofa_forms
+      )) {
         writeDataRow(
           sheet,
           rowNumber,
           form,
-          sortedGroupNumbers,
+          sheetGroupNumbers,
           blueprintCtx,
           cfg
         )
@@ -3397,7 +3531,7 @@ export async function buildPricelistWorkbook(
             sheet,
             rowNumber,
             row.label,
-            sortedGroupNumbers,
+            sheetGroupNumbers,
             row.hasCategoryPrices,
             cfg
           )
@@ -3406,7 +3540,7 @@ export async function buildPricelistWorkbook(
             sheet,
             rowNumber,
             row,
-            sortedGroupNumbers,
+            sheetGroupNumbers,
             componentPhotoCtx,
             cfg
           )
