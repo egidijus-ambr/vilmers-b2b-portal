@@ -21,7 +21,7 @@ import { useConfigurator } from "@configurator/context/configurator-context"
 
 import {
   A2L, A2R, A3L, A3R,
-  CORNERCUTR,
+  CORNERCUTR, CORNERDIAGL, CORNERDIAGR,
   COMPOSITE,
   E,
   LCHL, LCHR,
@@ -114,7 +114,7 @@ import {
 // ============================================================
 const sofaShapeElements: Record<string, React.ComponentType<any>> = {
   A2L, A2R, A3L, A3R,
-  CORNERCUTR,
+  CORNERCUTR, CORNERDIAGL, CORNERDIAGR,
   COMPOSITE,
   E,
   FOTEL,
