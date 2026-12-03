@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from "react"
@@ -68,6 +69,44 @@ export function ActingCustomerProvider({
     isAgentOrAdmin ? initialActingCustomer : (customer as ActingCustomer)
   )
 
+  // Picked customer whose slim selector row still has to be hydrated, and the
+  // path we must land on first (null = no navigation pending).
+  const [pendingHydration, setPendingHydration] = useState<{
+    id: string
+    awaitPath: string | null
+  } | null>(null)
+
+  useEffect(() => {
+    if (!pendingHydration) return
+    const { id: pickedId, awaitPath } = pendingHydration
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const run = () => {
+      setPendingHydration(null)
+      // On REST v1 the selector row is slim (no files, palettes, tags, price
+      // lists), so read the full acting customer back from the server (same
+      // resolver as the layout). Only applied while the same customer is
+      // still selected.
+      getActingCustomerForSelector()
+        .then((res) => {
+          if (!res.ok || !res.customer || String(res.customer.id) !== pickedId) return
+          setActing((prev) =>
+            prev && String(prev.id) === pickedId ? (res.customer as ActingCustomer) : prev
+          )
+        })
+        .catch(() => undefined)
+    }
+    if (awaitPath && pathname !== awaitPath) {
+      // Wait for the navigation to commit; fall back so a redirected or
+      // never-landing push cannot leave the row slim forever.
+      timer = setTimeout(run, 4000)
+    } else {
+      run()
+    }
+    return () => {
+      if (timer) clearTimeout(timer)
+    }
+  }, [pendingHydration, pathname])
+
   const setActingCustomer = useCallback(
     (c: SearchCustomerResult | null, options?: { redirect?: boolean }) => {
       if (!isAgentOrAdmin) return // no-op for end-customers
@@ -77,29 +116,24 @@ export function ActingCustomerProvider({
         clearActingCustomerCookie()
       }
       setActing(c as ActingCustomer)
-      if (c) {
-        // Hydrate the picked row: on REST v1 the selector row is slim (no
-        // files, palettes, tags, price lists), so read the full acting
-        // customer back from the server (same resolver as the layout). Only
-        // applied while the same customer is still selected.
-        const pickedId = String(c.id)
-        void getActingCustomerForSelector()
-          .then((res) => {
-            if (!res.ok || !res.customer || String(res.customer.id) !== pickedId) return
-            setActing((prev) =>
-              prev && String(prev.id) === pickedId
-                ? (res.customer as ActingCustomer)
-                : prev
-            )
-          })
-          .catch(() => undefined)
-      }
-
       // Picking (not clearing) a customer lands on the first Store category,
       // unless the caller opts out (checkout must stay put).
       const shouldRedirect = c && landingHref && options?.redirect !== false
-      if (shouldRedirect && pathname !== landingHref) {
-        router.push(landingHref)
+      const willNavigate = Boolean(shouldRedirect && pathname !== landingHref)
+      // Hydrate the picked row AFTER navigation settles. A server action in
+      // flight when router.push is dispatched is discarded by Next's action
+      // queue, and every action queued behind it (router.refresh, the cart
+      // fetch) is chained onto the discarded node and never settles.
+      setPendingHydration(
+        c
+          ? {
+              id: String(c.id),
+              awaitPath: willNavigate ? (landingHref as string).split(/[?#]/)[0] : null,
+            }
+          : null
+      )
+      if (willNavigate) {
+        router.push(landingHref as string)
       }
       // Always refresh: the new cookie must be reflected by the server
       // render (filtered listings), not by a cached RSC payload.

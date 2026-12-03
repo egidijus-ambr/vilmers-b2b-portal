@@ -43,6 +43,25 @@ export class CartBusyError extends Error {
 
 const CartContext = createContext<CartContextValue | undefined>(undefined)
 
+/** Rejects if the promise does not settle in time (a hung server action). */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label} timed out`)), ms)
+    promise.then(
+      (v) => {
+        clearTimeout(t)
+        resolve(v)
+      },
+      (e) => {
+        clearTimeout(t)
+        reject(e)
+      }
+    )
+  })
+}
+
+const CART_ACTION_TIMEOUT_MS = 10_000
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { actingCustomer, resyncActingCustomer } = useActingCustomer()
   const router = useRouter()
@@ -77,7 +96,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const loadCart = useCallback(
     async (requestedFor: number, isStale: () => boolean) => {
       try {
-        const res = await getActiveCartAction()
+        const res = await withTimeout(getActiveCartAction(), CART_ACTION_TIMEOUT_MS, "getActiveCartAction")
         if (!res.ok) throw new PaletteActionError(res.error)
         if (isStale()) return
         // The server resolves the customer from the cookie; never label a cart
@@ -165,11 +184,33 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [resyncActingCustomer, customerId, refreshCart, router])
 
+  /**
+   * Cart id for a mutation. When no cart is confirmed yet but a customer is
+   * selected, do one fresh bounded load of the active cart before giving up.
+   */
+  const resolveCartId = useCallback(async (): Promise<number> => {
+    if (cart) return cart.id
+    if (customerId) {
+      try {
+        const res = await withTimeout(getActiveCartAction(), CART_ACTION_TIMEOUT_MS, "getActiveCartAction")
+        if (res.ok && res.cart && Number(res.cart.customerId) === customerId) {
+          if (customerIdRef.current === customerId) {
+            setCartState({ ownerId: customerId, cart: res.cart })
+          }
+          return res.cart.id
+        }
+      } catch (error) {
+        console.error("[CartContext] Fallback cart load failed:", error)
+      }
+    }
+    throw new Error("No active cart")
+  }, [cart, customerId])
+
   const addItem = useCallback(async (input: AddCartItemInput) => {
-    if (!cart) throw new Error("No active cart")
     try {
+      const cartId = await resolveCartId()
       await runExclusive(async () => {
-        const res = await addCartItemAction(cart.id, {
+        const res = await addCartItemAction(cartId, {
           ...input,
           language: input.language ?? uiLanguage,
         })
@@ -186,13 +227,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.error("[CartContext] Failed to add item:", error)
       throw error
     }
-  }, [cart, refreshCart, resyncAfterCartChanged, uiLanguage, runExclusive])
+  }, [resolveCartId, refreshCart, resyncAfterCartChanged, uiLanguage, runExclusive])
 
   const updateItemQuantity = useCallback(async (cartItemId: number, quantity: number) => {
     // v1 addresses a line by its cart: /me/carts/:id/items/:itemId.
-    if (!cart) throw new Error("No active cart")
-    const cartId = cart.id
     try {
+      const cartId = await resolveCartId()
       await runExclusive(async () => {
         const res = await updateCartItemQuantityAction(cartId, cartItemId, quantity)
         if (!res.ok) throw new PaletteActionError(res.error)
@@ -202,13 +242,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.error("[CartContext] Failed to update quantity:", error)
       throw error
     }
-  }, [cart, refreshCart, runExclusive])
+  }, [resolveCartId, refreshCart, runExclusive])
 
   const updateItemReference = useCallback(async (cartItemId: number, reference: string) => {
     // v1 addresses a line by its cart: /me/carts/:id/items/:itemId.
-    if (!cart) throw new Error("No active cart")
-    const cartId = cart.id
     try {
+      const cartId = await resolveCartId()
       await runExclusive(async () => {
         const res = await updateCartItemReferenceAction(cartId, cartItemId, reference)
         if (!res.ok) throw new PaletteActionError(res.error)
@@ -218,13 +257,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.error("[CartContext] Failed to update reference:", error)
       throw error
     }
-  }, [cart, refreshCart, runExclusive])
+  }, [resolveCartId, refreshCart, runExclusive])
 
   const removeItem = useCallback(async (cartItemId: number) => {
     // v1 addresses a line by its cart: /me/carts/:id/items/:itemId.
-    if (!cart) throw new Error("No active cart")
-    const cartId = cart.id
     try {
+      const cartId = await resolveCartId()
       await runExclusive(async () => {
         const res = await removeCartItemAction(cartId, cartItemId)
         if (!res.ok) throw new PaletteActionError(res.error)
@@ -234,7 +272,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.error("[CartContext] Failed to remove item:", error)
       throw error
     }
-  }, [cart, refreshCart, runExclusive])
+  }, [resolveCartId, refreshCart, runExclusive])
 
   // These report failures as {ok:false}; a busy cart is reported the same way.
   const runExclusiveResult = useCallback(
