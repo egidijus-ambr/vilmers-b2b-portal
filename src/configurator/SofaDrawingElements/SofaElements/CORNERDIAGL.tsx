@@ -13,7 +13,10 @@ import { HorizontalMetric, VerticalMetric } from './MetricLines'
 
 import Gizmo from '../Gizmo'
 import PillowComponent from './PillowComponent'
-import { diagGeometryL, diagPillowsL, diagShadowL } from './cornerDiagGeometry'
+import { diagGeometryL, diagIconL, diagPillowsL, diagShadowL } from './cornerDiagGeometry'
+import { ArrowComponent } from './ArrowComponent'
+import { DoubleArrowComponent } from './DoubleArrowComponent'
+import { MechanicAndElectricArrows } from './BackrestTypeIcons'
 
 /**
  * CORNERDIAGL: rectangular corner module (optional cut on the front corner via corner_part_length) with a backrest that is a
@@ -48,6 +51,7 @@ export const getDefaultSettings = () => {
 
       number_of_big_pillows: true,
       size_of_big_pillow: true,
+      backrest_type: true,
     },
   }
 }
@@ -102,6 +106,13 @@ const CORNERDIAGL = ({
         rotation: p.rotation,
       }))
     : []
+
+  // Backrest type icons: one section only (backrest_sections is ignored), centred on the strip and laid along it.
+  const bt = props.backrestType
+  const iconPlace =
+    strip && (bt === 'MECHANIC' || bt === 'ELECTRIC' || bt === 'MECHANIC_AND_ELECTRIC')
+      ? diagIconL(strip, bt === 'MECHANIC_AND_ELECTRIC')
+      : null
 
   const dimensions = getDimensions({
     shapeWidth,
@@ -204,6 +215,14 @@ const CORNERDIAGL = ({
       {pillows.map((pillow, index) => (
         <PillowComponent key={index} x={pillow.x} y={pillow.y} rotation={pillow.rotation} size={backPillowSize} tension={0.3} />
       ))}
+
+      {iconPlace && (
+        <Group x={mx(iconPlace.x)} y={iconPlace.y} rotation={iconPlace.rotation}>
+          {bt === 'MECHANIC' && <DoubleArrowComponent x={0} y={0} maxHeight={iconPlace.maxHeight} />}
+          {bt === 'ELECTRIC' && <ArrowComponent x={0} y={0} maxHeight={iconPlace.maxHeight} />}
+          {bt === 'MECHANIC_AND_ELECTRIC' && <MechanicAndElectricArrows x={0} y={0} maxHeight={iconPlace.maxHeight} />}
+        </Group>
+      )}
 
       {(props.enabled_connectors == false ? [] : connectors)?.map((conn, index) => (
         <Gizmo key={`gizmo-${index}`} settings={conn} shapeHeight={shapeHeight} shapeWidth={shapeWidth} />

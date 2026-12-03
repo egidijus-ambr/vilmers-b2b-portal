@@ -100,3 +100,19 @@ export const diagShadowL = (s: DiagStrip, shift: number, W: number, h: number, i
   const at = (t: number): Pt => ({ x: x3 + (x2 - x3) * t, y: y3 + (y2 - y3) * t })
   return [at(tMin), at(tMax)]
 }
+
+/**
+ * Backrest-type icon placement (left-handed frame): the centre of the strip (on the bisector, midway across its thickness) and the
+ * rotation that lays the icons' x axis ALONG the strip (-45 degrees; the R twin mirrors to +45). `maxHeight` scales the icon pair so
+ * it fits the strip: its footprint is ~13 x k tall (k = maxHeight / 20), so the thickness caps it, and a pair side by side is ~32 x k
+ * long, so the strip length caps it too. null when the strip is too small for a legible icon (< 6).
+ */
+export const diagIconL = (s: DiagStrip, both: boolean): { x: number; y: number; rotation: number; maxHeight: number } | null => {
+  const thickness = s.k * Math.SQRT2
+  const fitThickness = thickness * 1.3
+  const fitLength = (s.length * 0.9 * 20) / (both ? 32 : 16)
+  const maxHeight = Math.min(20, fitThickness, fitLength)
+  if (!(maxHeight >= 6)) return null
+  const c = (s.a + s.k) / 2
+  return { x: c, y: c, rotation: -45, maxHeight }
+}

@@ -27,7 +27,8 @@ SofaDrawingElements/
     DoubleArrowComponent.tsx
     E.tsx                  # Shape: simple element (no armrests)
     A2L.tsx                # Shape: 2-seat with left armrest
-    CORNERL.tsx            # Shape: corner piece (left)
+    CORNERCUTL.tsx          # Shape: corner piece (left, cut corner; legacy CORNERL aliases here)
+    CORNERDIAGL.tsx         # Shape: square corner with a diagonal backrest strip (R twin: CORNERDIAGR.tsx)
     SOFA2.tsx              # Shape: full 2-seat sofa (both armrests)
     ...                    # 150+ more shape components
   Gizmo.tsx                # Connector point visualization (dev only)
@@ -124,7 +125,8 @@ Each shape file exports a React component and a `getDimensions()` function that 
 | `A1L/R` | A1L, A1R, A1PL, A1ROUNDEDL | 1-seat with left/right armrest |
 | `A2L/R` | A2L, A2R, A2UL, A2PPL | 2-seat with left/right armrest |
 | `A3L/R` | A3L, A3R, A3PL | 3-seat with left/right armrest |
-| `CORNERL/R` | CORNERL, CORNERR, CORNERROUNDEDL | Corner pieces |
+| `CORNERCUTL/R` | CORNERCUTL, CORNERCUTR (aliases CORNERL, CORNERR), CORNERROUNDEDL | Corner pieces |
+| `CORNERDIAGL/R` | CORNERDIAGL, CORNERDIAGR | Square corner, backrest strip on the 45 degree diagonal across the top-left / top-right corner |
 | `SOFA1/2/3` | SOFA1, SOFA2, SOFA3, SOFA2PP | Full sofas (both armrests) |
 | `FOTEL` | FOTEL, FOTELP, FOTELSQ | Armchairs |
 | `OA` | OA, OA3, OAPP, OAU | Open-arm pieces |
