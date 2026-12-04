@@ -45,12 +45,10 @@ function extractProductDisplayData(
 
     // STANDARD: the viewer's list price (null when the login may not see
     // prices: no label). The GraphQL fallback has no per-list price, so it
-    // shows price_from.
+    // shows no price (never price_from, the default list's price).
     const standardPrice = isStandard
       ? discountedUnitPrice(
-          product.standard_price !== undefined
-            ? product.standard_price
-            : product.price_from,
+          product.standard_price ?? null,
           container.discount
         )
       : null

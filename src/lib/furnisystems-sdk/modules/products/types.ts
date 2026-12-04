@@ -44,9 +44,9 @@ export interface AdvancedProduct {
   price_from: number
   /**
    * STANDARD (simple) products only: the viewer's list price before the
-   * container discount (customer list, group list, default list,
-   * price_from: resolved by the backend), null when the login may not see
-   * prices. Absent on the GraphQL fallback path, which has `price_from`.
+   * container discount (first of the customer/group lists with a row,
+   * resolved by the backend), null when the login may not see prices.
+   * Absent on the GraphQL fallback path, which shows no price.
    */
   standard_price?: number | null
   category_photo: ProductCardImage | null

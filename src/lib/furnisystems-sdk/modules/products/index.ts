@@ -910,15 +910,9 @@ export class ProductsModule {
               isNot: null,
             },
           },
-          // STANDARD (simple) products always pass through too: they are
-          // priced per list with a fallback to the default list and
-          // price_from, never hidden by a missing list row. Mirrors the
-          // backend's buildAdmissionWhere (STANDARD_ADMISSION).
-          {
-            advanced_product: {
-              is: { advanced_product_type: { equals: "STANDARD" } },
-            },
-          },
+          // STANDARD (simple) products are NOT passed through: they are
+          // admitted only via the base_prices branch below (priced on the
+          // customer's own lists), like the backend's admission.
           // Advanced products must have pricing matching customer's price lists
           {
             advanced_product: {
@@ -1608,14 +1602,16 @@ export class ProductsModule {
         advanced_product: container.advanced_product
           ? {
               ...container.advanced_product,
-              // GraphQL fallback: a STANDARD product has no per-list price
-              // here, only price_from (the default list's price); the v1
-              // page DTO carries the viewer's list price.
+              // GraphQL fallback: this query cannot see the viewer's own
+              // list row, and price_from is the default list's price, which
+              // is wrong for a viewer with lists. Price is null (no price
+              // shown) rather than wrong; the v1 page DTO carries the real
+              // list price.
               standard:
                 container.advanced_product.advanced_product_type === "STANDARD"
                   ? {
-                      price: container.advanced_product.price_from ?? null,
-                      unit_price: container.advanced_product.price_from ?? null,
+                      price: null,
+                      unit_price: null,
                       minimum_order_quantity:
                         container.advanced_product.minimum_order_quantity ??
                         null,

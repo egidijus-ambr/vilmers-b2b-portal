@@ -1,8 +1,9 @@
 /**
  * STANDARD (simple) products: an advanced product with
  * advanced_product_type = "STANDARD" (retire-SingleProduct). No components,
- * no configurator; one unit price per price list, resolved by the backend
- * (customer list, group list, default list, price_from).
+ * no configurator; one unit price, resolved by the backend from the viewer's
+ * own lists (customer list, then group list; no default-list fallback except
+ * for the no-list case). Shown only where the viewer's list has a price.
  */
 
 export const STANDARD_PRODUCT_TYPE = "STANDARD"
