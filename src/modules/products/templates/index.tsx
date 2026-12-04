@@ -72,13 +72,6 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({ product }) => {
                 dangerouslySetInnerHTML={{ __html: product.description }}
               />
             )}
-            {product.standard && (
-              <StandardProductActions
-                productContainerId={product.productContainerId}
-                languageCode={product.languageCode}
-                standard={product.standard}
-              />
-            )}
           </div>
         </ProductSection>
         <ProductSection>
@@ -89,6 +82,15 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({ product }) => {
             categoryCodes={product.photoCategoryCodes}
             showCategoryFilter={false}
           />
+          {product.standard && (
+            <div className="mt-6">
+              <StandardProductActions
+                productContainerId={product.productContainerId}
+                languageCode={product.languageCode}
+                standard={product.standard}
+              />
+            </div>
+          )}
         </ProductSection>
         {product.features.length > 0 && (
           <ProductFeatureSection
