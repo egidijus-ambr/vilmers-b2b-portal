@@ -93,19 +93,40 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     customerIdRef.current = customerId
   }, [customerId])
 
+  // Customer id for which a cart/identity mismatch was already resynced.
+  const driftHandledForRef = useRef<number | undefined>(undefined)
+
   const loadCart = useCallback(
     async (requestedFor: number, isStale: () => boolean) => {
       try {
         const res = await withTimeout(getActiveCartAction(), CART_ACTION_TIMEOUT_MS, "getActiveCartAction")
         if (!res.ok) throw new PaletteActionError(res.error)
         if (isStale()) return
-        // The server resolves the customer from the cookie; never label a cart
-        // belonging to someone else as this customer's.
+        // The server resolves the customer from the cookie / session; never
+        // label a cart belonging to someone else as this customer's.
         if (res.cart && Number(res.cart.customerId) !== requestedFor) {
-          console.error(
-            "[CartContext] Active cart belongs to a different customer; ignoring",
-            { expected: requestedFor, got: res.cart.customerId }
+          // The session or acting cookie moved on (impersonation, a switch in
+          // another tab) while this tab still holds the previous customer.
+          // Values go into the message: a logged object prints as {} in the
+          // Next dev overlay.
+          console.warn(
+            `[CartContext] Active cart belongs to a different customer; ignoring (expected=${requestedFor}, got=${String(res.cart.customerId)})`
           )
+          // Resync the client's identity once per customer and reload: the
+          // [customerId] effect then fetches the right cart. The wrong cart is
+          // never stored, and `isLoading` stays true meanwhile.
+          if (driftHandledForRef.current !== requestedFor) {
+            driftHandledForRef.current = requestedFor
+            try {
+              await resyncActingCustomer()
+            } catch {
+              // fall through to the refresh below
+            }
+            if (isStale()) return
+            router.refresh()
+            return
+          }
+          // Still inconsistent after one resync: show an empty cart, not A's.
           setCartState({ ownerId: requestedFor, cart: null })
           return
         }
@@ -122,7 +143,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         )
       }
     },
-    []
+    [resyncActingCustomer, router]
   )
 
   // Background refresh: replaces the cart in place once the response arrives

@@ -148,7 +148,7 @@ export default async function PageLayout({
   return (
     <I18nOverridesProvider payload={overridesPayload}>
     <CustomerProvider customer={customer}>
-      <ActingCustomerProvider initialActingCustomer={acting} isImpersonatedByManager={impersonated} landingHref={landingHref}>
+      <ActingCustomerProvider key={customer?.id ?? "guest"} initialActingCustomer={acting} isImpersonatedByManager={impersonated} landingHref={landingHref}>
         <ShopSettingsProvider initialShopSettings={shopSettings}>
           <CartProvider>
             <NewBadgeProvider days={newBadgeDays}>
