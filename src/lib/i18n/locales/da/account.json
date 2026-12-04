@@ -249,5 +249,7 @@
   "no-price-modal-go-back": "Gå tilbage",
   "no-price-modal-continue": "Tilføj alligevel",
   "out-of-stock": "Ikke på lager",
-  "minimum-order-quantity": "Minimumsordremængde: {{count}}"
+  "minimum-order-quantity": "Minimumsordremængde: {{count}}",
+  "variant-available-with-other-options": "Tilgængelig med andre valgmuligheder",
+  "variant-unavailable": "Ikke tilgængelig"
 }

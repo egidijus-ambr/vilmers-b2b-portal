@@ -224,6 +224,7 @@ function mapFurnisystemsProduct(
           listPrice: standardFacts.price,
           minimumOrderQuantity: standardFacts.minimum_order_quantity ?? 1,
           outOfStock: standardFacts.out_of_stock,
+          family: standardFacts.family ?? null,
         }
       : null,
     productContainerId: container.id,

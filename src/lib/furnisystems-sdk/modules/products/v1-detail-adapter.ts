@@ -1,3 +1,4 @@
+import type { StandardFamily } from "@lib/util/standard-family"
 /**
  * REST v1 product page DTO (GET /catalog/products/by-permalink/:permalink,
  * camelCase, flattened) -> the portal's FurnisystemsProductDetail (the
@@ -165,6 +166,7 @@ export interface V1ProductDetail {
       unitPrice: N<number>
       minimumOrderQuantity: N<number>
       outOfStock: boolean
+      family?: N<StandardFamily>
     }>
     profiles: {
       name: string
@@ -391,6 +393,7 @@ export function mapV1ProductDetail(d: V1ProductDetail): FurnisystemsProductDetai
                 unit_price: ap.standard.unitPrice ?? null,
                 minimum_order_quantity: ap.standard.minimumOrderQuantity ?? null,
                 out_of_stock: ap.standard.outOfStock,
+                family: ap.standard.family ?? null,
               }
             : null,
           advanced_product_profiles: (ap.profiles ?? []).map((p) => ({

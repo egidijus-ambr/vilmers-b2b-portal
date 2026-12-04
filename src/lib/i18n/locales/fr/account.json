@@ -335,5 +335,7 @@
   "step-design-comfort": "Design et confort",
   "step-logo": "Logo",
   "out-of-stock": "Rupture de stock",
-  "minimum-order-quantity": "Quantité minimale de commande : {{count}}"
+  "minimum-order-quantity": "Quantité minimale de commande : {{count}}",
+  "variant-available-with-other-options": "Disponible avec d'autres options",
+  "variant-unavailable": "Non disponible"
 }

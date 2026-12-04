@@ -249,5 +249,7 @@
   "no-price-modal-go-back": "Grįžti",
   "no-price-modal-continue": "Vis tiek pridėti",
   "out-of-stock": "Nėra sandėlyje",
-  "minimum-order-quantity": "Minimalus užsakymo kiekis: {{count}}"
+  "minimum-order-quantity": "Minimalus užsakymo kiekis: {{count}}",
+  "variant-available-with-other-options": "Galima su kitais pasirinkimais",
+  "variant-unavailable": "Nepasiekiama"
 }

@@ -1,3 +1,4 @@
+import type { StandardFamily } from "@lib/util/standard-family"
 export interface ProductCardImage {
   id: number
   src: string
@@ -232,6 +233,12 @@ export interface FurnisystemsProductDetail {
       unit_price: number | null
       minimum_order_quantity: number | null
       out_of_stock: boolean
+      /**
+       * The variant family for the PDP pickers (v1 detail DTO only; the
+       * GraphQL fallback leaves it out, so no pickers show there). Null or
+       * absent for a standalone product.
+       */
+      family?: StandardFamily | null
     } | null
     advanced_product_profiles: {
       name: string

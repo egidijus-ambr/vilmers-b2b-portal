@@ -6,6 +6,8 @@ import { CartBusyError, useCart } from "@lib/context/cart-context"
 import { useCustomer } from "@lib/context/customer-context"
 import { formatPrice } from "@lib/util/money"
 import Button from "@modules/common/components/button"
+import StandardVariantPickers from "@modules/products/components/standard-variant-pickers"
+import type { StandardFamily } from "@lib/util/standard-family"
 import Toast from "@modules/common/components/toast"
 
 export type StandardProductPageData = {
@@ -15,6 +17,8 @@ export type StandardProductPageData = {
   listPrice: number | null
   minimumOrderQuantity: number
   outOfStock: boolean
+  /** the variant family for the pickers; null for a standalone product */
+  family?: StandardFamily | null
 }
 
 type Props = {
@@ -72,6 +76,13 @@ const StandardProductActions = ({
 
   return (
     <div className="flex flex-col gap-4 mb-6" data-testid="standard-actions">
+      {standard.family && standard.family.options.length > 0 && (
+        <StandardVariantPickers
+          family={standard.family}
+          currentContainerId={productContainerId}
+          languageCode={languageCode}
+        />
+      )}
       {standard.price != null && (
         <p className="text-xl font-medium text-dark-blue">
           <span data-testid="standard-price">
