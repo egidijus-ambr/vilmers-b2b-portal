@@ -83,6 +83,8 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
   const totalBeforeVat = subtotal + shippingTotal
   const vatAmount = showPvm ? totalBeforeVat * vatRate : 0
   const grandTotal = order.total_price || totalBeforeVat + vatAmount
+  // Server dealer-discount snapshot; when absent the summary renders as before.
+  const dd = order.dealer_discount
 
   const renderAddressCard = (title: string, address?: OrderDetailAddress) => {
     return (
@@ -409,15 +411,34 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
               )}
               {canSeePrices && (
               <>
-              <div className="flex justify-between w-full max-w-xs">
-                <span className="text-dark-blue-70">
-                  {t("subtotal")} ({orderItems.length}{" "}
-                  {t("items").toLowerCase()})
-                </span>
-                <span className="text-dark-blue font-medium">
-                  {formatPrice(subtotal)}
-                </span>
-              </div>
+              {dd ? (
+                <>
+                  <div className="flex justify-between w-full max-w-xs">
+                    <span className="text-dark-blue-70">{t("order-sum")}</span>
+                    <span className="text-dark-blue font-medium">
+                      {formatPrice(dd.gross)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between w-full max-w-xs">
+                    <span className="text-dark-blue-70">
+                      {t("dealer-discount")} ({dd.percent}%)
+                    </span>
+                    <span className="text-dark-blue font-medium">
+                      −{formatPrice(dd.discount_amount)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between w-full max-w-xs">
+                  <span className="text-dark-blue-70">
+                    {t("subtotal")} ({orderItems.length}{" "}
+                    {t("items").toLowerCase()})
+                  </span>
+                  <span className="text-dark-blue font-medium">
+                    {formatPrice(subtotal)}
+                  </span>
+                </div>
+              )}
               {order.total_price_confirmed != null && (
                 <div className="flex justify-between w-full max-w-xs">
                   <span className="text-dark-blue-70">
@@ -428,7 +449,7 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
                   </span>
                 </div>
               )}
-              {showShipping && (
+              {showShipping && !dd && (
                 <div className="flex justify-between w-full max-w-xs">
                   <span className="text-dark-blue-70">
                     {t("shipping-cost")}
@@ -438,11 +459,13 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
                   </span>
                 </div>
               )}
-              {showPvm && (
+              {showPvm && (dd ? dd.vat : true) && (
                 <div className="flex justify-between w-full max-w-xs">
-                  <span className="text-dark-blue-70">{t("vat")} 21%</span>
+                  <span className="text-dark-blue-70">
+                    {t("vat")} {dd?.vat ? dd.vat.rate : 21}%
+                  </span>
                   <span className="text-dark-blue font-medium">
-                    {formatPrice(vatAmount)}
+                    {formatPrice(dd?.vat ? dd.vat.amount : vatAmount)}
                   </span>
                 </div>
               )}
@@ -470,7 +493,9 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
                       />
                     </svg>
                   )}
-                  {formatPrice(order.total_price_confirmed ?? grandTotal)}
+                  {formatPrice(
+                    order.total_price_confirmed ?? dd?.net ?? grandTotal
+                  )}
                 </span>
               </div>
               </>

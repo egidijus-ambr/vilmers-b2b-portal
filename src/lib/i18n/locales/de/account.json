@@ -115,6 +115,8 @@
   "quantity-short": "Menge",
   "total": "Gesamt",
   "subtotal": "Zwischensumme",
+  "order-sum": "Summe",
+  "dealer-discount": "Rabatt",
   "shipping-cost": "Versand",
   "vat": "MwSt.",
   "total-incl-tax": "GESAMT (inkl. MwSt.)",

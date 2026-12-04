@@ -17,6 +17,8 @@ import OfferSofaDiagram from "@modules/offer/components/offer-sofa-diagram"
 import EmailOfferModal from "@modules/offer/components/email-offer-modal"
 import useToggleState from "@lib/hooks/use-toggle-state"
 import { useTranslations } from "@lib/i18n"
+import { useCustomerDiscount } from "@lib/hooks/use-customer-discount"
+import { applyDiscount } from "@configurator/lib/price-utils"
 
 // Section labels: small, bold, uppercase, letter-spaced, near-black.
 const LABEL_CLS =
@@ -118,9 +120,16 @@ function CartOfferContent() {
     text: string
   } | null>(null)
 
+  // Dealer discount of the acting customer (impersonated customer under
+  // agent impersonation: the session customer is the acting one, same as
+  // cart-summary). Applied only to backend prices, never to manual overrides.
+  const { discountPct } = useCustomerDiscount()
+
   const effectiveTotalNet = (item: OfferItem, globalIdx: number) => {
     const override = priceOverrides[globalIdx]
-    if (override == null) return item.totalNet
+    if (override == null) {
+      return applyDiscount(item.totalNet, discountPct).discounted
+    }
     return item.quantity > 0 ? override * item.quantity : override
   }
 

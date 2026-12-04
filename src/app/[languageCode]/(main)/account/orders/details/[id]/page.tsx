@@ -34,7 +34,9 @@ export default function OrderDetailsPage() {
 
   useEffect(() => {
     if (showPlacedBanner) {
-      router.replace(pathname, { scroll: false })
+      // History-only: router.replace would queue a navigation that discards
+      // the in-flight retrieveOrder server action (Next 15 shared queue).
+      window.history.replaceState(null, "", pathname)
     }
     // Run once on mount; intentionally omit deps to avoid re-triggering
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,26 +58,32 @@ export default function OrderDetailsPage() {
       return
     }
 
+    let cancelled = false
     const fetchOrder = async () => {
       try {
         setLoading(true)
         setError(null)
         const orderData = await retrieveOrder(orderId)
+        if (cancelled) return
         if (!orderData) {
           setError(t("order-not-found"))
           return
         }
         setOrder(orderData)
       } catch (err) {
+        if (cancelled) return
         console.error("Error loading order:", err)
         setError(t("order-load-error"))
         setOrder(null)
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
 
     fetchOrder()
+    return () => {
+      cancelled = true
+    }
   }, [customer, router, orderId, languageCode, t])
 
   if (!isFeatureEnabled || !customer) {

@@ -115,6 +115,8 @@
   "quantity-short": "Qté",
   "total": "Total",
   "subtotal": "Sous-total",
+  "order-sum": "Somme",
+  "dealer-discount": "Remise",
   "shipping-cost": "Livraison",
   "vat": "TVA",
   "total-incl-tax": "TOTAL (TTC)",

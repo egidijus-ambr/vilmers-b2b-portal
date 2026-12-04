@@ -115,6 +115,8 @@
   "quantity-short": "Antal",
   "total": "Total",
   "subtotal": "Subtotal",
+  "order-sum": "Sum",
+  "dealer-discount": "Rabat",
   "shipping-cost": "Forsendelse",
   "vat": "Moms",
   "total-incl-tax": "TOTAL (inkl. moms)",

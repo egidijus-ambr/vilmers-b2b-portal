@@ -403,6 +403,21 @@ export interface OrderDetail extends Order {
   billing_address?: OrderDetailAddress
   payment_method?: OrderDetailPaymentMethod
   order_items_detail?: OrderDetailItem[]
+  /** Server dealer-discount snapshot (v1 only); absent when none. */
+  dealer_discount?: OrderDealerDiscount
+}
+
+export interface OrderDealerDiscount {
+  percent: number
+  /** Order total before the discount, shipping included. */
+  gross: number
+  shipping: number
+  product_gross: number
+  discount_amount: number
+  /** gross - discount_amount: the amount to pay. */
+  net: number
+  /** VAT contained in the discounted products; null when not applicable. */
+  vat: { rate: number; amount: number; productsWithoutVat: number } | null
 }
 
 export interface OrderItem extends BaseEntity {

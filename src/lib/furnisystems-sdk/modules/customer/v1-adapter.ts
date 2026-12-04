@@ -277,6 +277,22 @@ export interface V1OrderDetail extends Omit<V1OrderListItem, "items"> {
   paymentMethod?: N<{ id: number; profiles?: N<{ id?: number; language: string; title: N<string> }[]> }>
   items?: N<V1OrderDetailItem[]>
   updatedAt?: N<string>
+  /**
+   * Hand-added (schema.d.ts not yet regenerated): backend
+   * orderDealerDiscountSummary. Amounts in the order-totals unit; null or
+   * absent for old backends, orders without a discount, or hidden prices.
+   */
+  dealerDiscount?: N<V1OrderDealerDiscount>
+}
+
+export interface V1OrderDealerDiscount {
+  percent: number
+  gross: number
+  shipping: number
+  productGross: number
+  discountAmount: number
+  net: number
+  vat: N<{ rate: number; amount: number; productsWithoutVat: number }>
 }
 
 export interface V1PaletteFabricGroup {
@@ -807,6 +823,17 @@ export function mapV1OrderDetail(o: V1OrderDetail): OrderDetail {
       ? { id: o.paymentMethod.id, payment_method_profiles: titled(o.paymentMethod.profiles) }
       : undefined,
     order_items_detail: arr(o.items).map(detailItem),
+    dealer_discount: o.dealerDiscount
+      ? {
+          percent: o.dealerDiscount.percent,
+          gross: o.dealerDiscount.gross,
+          shipping: o.dealerDiscount.shipping,
+          product_gross: o.dealerDiscount.productGross,
+          discount_amount: o.dealerDiscount.discountAmount,
+          net: o.dealerDiscount.net,
+          vat: o.dealerDiscount.vat ?? null,
+        }
+      : undefined,
   }
 }
 

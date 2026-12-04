@@ -115,6 +115,8 @@
   "quantity-short": "Qty",
   "total": "Total",
   "subtotal": "Subtotal",
+  "order-sum": "Sum",
+  "dealer-discount": "Discount",
   "shipping-cost": "Shipping",
   "vat": "VAT",
   "total-incl-tax": "TOTAL (tax incl.)",

@@ -115,6 +115,8 @@
   "quantity-short": "Kiekis",
   "total": "Iš viso",
   "subtotal": "Tarpinė suma",
+  "order-sum": "Suma",
+  "dealer-discount": "Nuolaida",
   "shipping-cost": "Pristatymas",
   "vat": "PVM",
   "total-incl-tax": "IŠ VISO (su PVM)",
