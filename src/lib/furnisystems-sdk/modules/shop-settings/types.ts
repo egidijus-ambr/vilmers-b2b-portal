@@ -13,7 +13,6 @@ export interface EnabledLanguage {
   facebook_page_id?: string
   hotjar?: string
   enable_language_switcher: boolean
-  price_multiplier?: number
 }
 
 export interface ContentBlockProfile {

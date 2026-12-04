@@ -105,7 +105,6 @@ export const APP_SHOP_SETTINGS = gql`
         facebook_page_id
         hotjar
         enable_language_switcher
-        price_multiplier
       }
 
       homepage_content_blocks(
