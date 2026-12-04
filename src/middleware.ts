@@ -141,7 +141,10 @@ export async function middleware(request: NextRequest) {
         })
 
         return response
-      }
+      },
+      { legacyOnlyCookie: LEGACY_SESSION_COOKIE }
+      // `legacyOnlyCookie`: D2 forced re-login of a `_furni_jwt` login that
+      // has no v1 cookie at all (see middleware-binding.ts).
       // No companionCookie: no orphan rule. A v1 session without
       // `_furni_jwt` (impersonation without a legacy token) is a login and
       // is refreshed like any other (src/lib/data/v1-transport-rule.ts).

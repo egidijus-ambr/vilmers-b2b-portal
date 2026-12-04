@@ -66,7 +66,7 @@
  *
  * TEMPORARY. Delete the GraphQL path once every session has a usable v1
  * access token (impersonation on v1 = 2c-4 is live, then the 2c-5 soak and
- * the D2 forced re-login). The decision lives only here; to remove it:
+ * the D2 forced re-login, DONE: middleware-binding.ts `legacyOnlyCookie`). The decision lives only here; to remove it:
  *   1. make selectV1Transport return "v1" and selectIdentityTransport return
  *      "v1" / "guest" (or delete both and the `transport` / `identity`
  *      fields of ./v1-transport.ts);

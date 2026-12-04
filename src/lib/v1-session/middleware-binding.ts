@@ -115,6 +115,15 @@ export interface WithV1SessionOptions {
    * refreshed. Omit to disable the rule.
    */
   companionCookie?: string
+  /**
+   * D2 forced re-login (`_furni_jwt`). When this cookie is present and NO v1
+   * cookie exists at all (neither access nor refresh), the login predates
+   * the v1 session (legacy-only) and cannot place orders: the cookie is
+   * deleted (response + downstream request) and the request renders as a
+   * guest. Never fires when any v1 cookie is present (a needs-refresh /
+   * 503 / expired-refresh session keeps its cookie; the refresh decides).
+   */
+  legacyOnlyCookie?: string
   /** How long to wait for the orphan logout (default MIDDLEWARE_WAIT_MS). */
   orphanLogoutWaitMs?: number
 }
@@ -147,6 +156,13 @@ export async function withV1Session(
   const hasV1Cookie = !!(jar.get(names.access) || jar.get(names.refresh))
   const isOrphan =
     !!options.companionCookie && hasV1Cookie && !jar.get(options.companionCookie)
+
+  const legacyOnly =
+    !!options.legacyOnlyCookie && !hasV1Cookie && !!jar.get(options.legacyOnlyCookie)
+  if (legacyOnly) {
+    console.warn("[v1-session] legacy-only login (no v1 cookies): ending it (D2)")
+    jar.set(options.legacyOnlyCookie as string, "", v1CookieOptions(isSecure, 0))
+  }
 
   let result: V1EnsureResult
   let orphanEnded = false

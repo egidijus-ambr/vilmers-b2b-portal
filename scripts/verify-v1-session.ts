@@ -1031,6 +1031,41 @@ async function main() {
     ok(forwarded.includes(`${LOC.refresh}=${t1}`) && forwarded.includes("lang=en"), "downstream cookie header rewritten")
   })
 
+  await test("D2: legacy-only login (_furni_jwt, no v1 cookie) -> cookie cleared, response + downstream", async () => {
+    const request = new NextRequest("http://portal.test/en/account", { headers: { cookie: `_furni_jwt=abc; lang=en` } })
+    let seen = ""
+    const response = await mw.withV1Session(request, ({ result, next }) => { seen = result.kind; return next() }, { legacyOnlyCookie: "_furni_jwt" })
+    eq(seen, "anonymous", "result")
+    eq(response.cookies.get("_furni_jwt")?.value, "", "Set-Cookie deletes _furni_jwt")
+    const forwarded = response.headers.get("x-middleware-request-cookie") || ""
+    ok(!forwarded.includes("_furni_jwt=abc") && forwarded.includes("lang=en"), "downstream cookie header no longer carries it")
+  })
+
+  await test("D2: v1 refresh cookie present (even unusable / backend down) -> _furni_jwt untouched", async () => {
+    for (const cookie of [`_furni_jwt=abc; ${LOC.refresh}=${bindingBackend.login()}`, `_furni_jwt=abc; ${LOC.refresh}=not-a-real-token`, `_furni_jwt=abc; ${LOC.access}=x`]) {
+      const request = new NextRequest("http://portal.test/en/account", { headers: { cookie } })
+      const response = await mw.withV1Session(request, ({ next }) => next(), { legacyOnlyCookie: "_furni_jwt" })
+      ok(response.cookies.get("_furni_jwt") === undefined, `_furni_jwt not written for: ${cookie.slice(0, 40)}`)
+    }
+  })
+
+  await test("D2: guest (no cookies) and option off -> nothing written", async () => {
+    const guest = await mw.withV1Session(new NextRequest("http://portal.test/en/account"), ({ next }) => next(), { legacyOnlyCookie: "_furni_jwt" })
+    ok(guest.cookies.getAll().length === 0, "guest untouched")
+    const off = await mw.withV1Session(new NextRequest("http://portal.test/en/account", { headers: { cookie: "_furni_jwt=abc" } }), ({ next }) => next())
+    ok(off.cookies.get("_furni_jwt") === undefined, "without the option the cookie is untouched")
+  })
+
+  await test("D2: v1 backend unavailable (503) with refresh cookie -> _furni_jwt untouched", async () => {
+    const down = globalThis.fetch
+    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch
+    try {
+      const request = new NextRequest("http://portal.test/en/account", { headers: { cookie: `_furni_jwt=abc; ${LOC.refresh}=${bindingBackend.login()}` } })
+      const response = await mw.withV1Session(request, ({ next }) => next(), { legacyOnlyCookie: "_furni_jwt" })
+      ok(response.cookies.get("_furni_jwt") === undefined, "kept on 503")
+    } finally { globalThis.fetch = down }
+  })
+
   await test("middleware binding: a redirect also carries the rotated cookies", async () => {
     const request = new NextRequest("http://portal.test/en/account", { headers: { cookie: `${LOC.refresh}=${bindingBackend.login()}` } })
     const response = await mw.withV1Session(request, () => NextResponse.redirect("http://portal.test/en/login"))
