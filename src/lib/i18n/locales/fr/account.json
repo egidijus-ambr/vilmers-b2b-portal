@@ -333,5 +333,7 @@
   "step-threads": "Fils",
   "step-armrest-legs": "Accoudoirs et pieds",
   "step-design-comfort": "Design et confort",
-  "step-logo": "Logo"
+  "step-logo": "Logo",
+  "out-of-stock": "Rupture de stock",
+  "minimum-order-quantity": "Quantité minimale de commande : {{count}}"
 }

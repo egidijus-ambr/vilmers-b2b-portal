@@ -42,6 +42,13 @@ export interface AdvancedProduct {
   id: number
   advanced_product_type?: string | null
   price_from: number
+  /**
+   * STANDARD (simple) products only: the viewer's list price before the
+   * container discount (customer list, group list, default list,
+   * price_from: resolved by the backend), null when the login may not see
+   * prices. Absent on the GraphQL fallback path, which has `price_from`.
+   */
+  standard_price?: number | null
   category_photo: ProductCardImage | null
   advanced_product_profiles: AdvancedProductProfile[]
 }
@@ -217,6 +224,15 @@ export interface FurnisystemsProductDetail {
   advanced_product: {
     id: number
     advanced_product_type?: string | null
+    /** STANDARD (simple) products only, from the v1 page DTO. */
+    standard?: {
+      /** the viewer's list price before the container discount; null: hidden */
+      price: number | null
+      /** `price` less the container's active discount (the cart line's price) */
+      unit_price: number | null
+      minimum_order_quantity: number | null
+      out_of_stock: boolean
+    } | null
     advanced_product_profiles: {
       name: string
       description: string | null

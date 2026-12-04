@@ -160,6 +160,12 @@ export interface V1ProductDetail {
   advancedProduct: N<{
     id: number
     advancedProductType: N<string>
+    standard?: N<{
+      price: N<number>
+      unitPrice: N<number>
+      minimumOrderQuantity: N<number>
+      outOfStock: boolean
+    }>
     profiles: {
       name: string
       description: N<string>
@@ -379,6 +385,14 @@ export function mapV1ProductDetail(d: V1ProductDetail): FurnisystemsProductDetai
       ? {
           id: ap.id,
           advanced_product_type: ap.advancedProductType ?? null,
+          standard: ap.standard
+            ? {
+                price: ap.standard.price ?? null,
+                unit_price: ap.standard.unitPrice ?? null,
+                minimum_order_quantity: ap.standard.minimumOrderQuantity ?? null,
+                out_of_stock: ap.standard.outOfStock,
+              }
+            : null,
           advanced_product_profiles: (ap.profiles ?? []).map((p) => ({
             name: p.name,
             description: p.description ?? null,

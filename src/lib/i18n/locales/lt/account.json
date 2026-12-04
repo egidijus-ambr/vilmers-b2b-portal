@@ -247,5 +247,7 @@
   "no-price-modal-modules": "Šie moduliai neturi kainos pasirinktai audinio kategorijai. Krepšelio kaina apims tik turinčius kainą elementus. Vis tiek įdėti į krepšelį?",
   "no-price-modal-main": "Pasirinktas variantas neturi kainos pasirinktai audinio kategorijai. Krepšelio kaina apims tik turinčius kainą elementus. Vis tiek įdėti į krepšelį?",
   "no-price-modal-go-back": "Grįžti",
-  "no-price-modal-continue": "Vis tiek pridėti"
+  "no-price-modal-continue": "Vis tiek pridėti",
+  "out-of-stock": "Nėra sandėlyje",
+  "minimum-order-quantity": "Minimalus užsakymo kiekis: {{count}}"
 }

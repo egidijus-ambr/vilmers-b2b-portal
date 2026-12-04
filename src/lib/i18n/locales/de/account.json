@@ -333,5 +333,7 @@
   "step-threads": "Garne",
   "step-armrest-legs": "Armlehnen & Füße",
   "step-design-comfort": "Design & Komfort",
-  "step-logo": "Logo"
+  "step-logo": "Logo",
+  "out-of-stock": "Nicht auf Lager",
+  "minimum-order-quantity": "Mindestbestellmenge: {{count}}"
 }

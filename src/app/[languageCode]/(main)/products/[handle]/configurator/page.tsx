@@ -5,6 +5,7 @@ import { getShowAllProductsActive } from "@lib/data/show-all-products"
 import { BreadcrumbBar, BreadcrumbItem } from "@modules/common/components/breadcrumb"
 import ConfiguratorPageClient from "./configurator-page-client"
 import { features } from "@lib/features"
+import { isStandardType } from "@lib/util/standard-product"
 import { getServerT, type SupportedLanguage } from "@lib/i18n"
 
 type Props = {
@@ -31,7 +32,11 @@ export default async function ConfiguratorPage({ params }: Props) {
     notFound()
   }
 
-  const isAdvancedProduct = product.type === "ADVANCED_PRODUCT" || !!product.advanced_product
+  // A STANDARD (simple) product is an advanced product with nothing to
+  // configure: its page is the plain product page.
+  const isAdvancedProduct =
+    (product.type === "ADVANCED_PRODUCT" || !!product.advanced_product) &&
+    !isStandardType(product.advanced_product?.advanced_product_type)
 
   if (!isAdvancedProduct) {
     redirect(`/${languageCode}/products/${handle}`)

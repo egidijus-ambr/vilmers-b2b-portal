@@ -115,6 +115,8 @@ async function main() {
     advancedProduct: {
       id: 1292,
       priceFrom: 120,
+      advancedProductType: "SOFA",
+      standardPrice: null,
       categoryPhoto: { id: 5, src: "a.png", srcMd: null, srcXs: "xs.webp", srcThumbnail: null, displayOrder: 0 },
       profiles: [
         { id: 7, name: "Alpine", language: "en", permalink: "alpine" },
@@ -156,6 +158,14 @@ async function main() {
   assert("null primary_category / reference", s.primary_category === null && s.reference === null)
   const nullAdv = mapV1ProductCard({ ...advanced, advancedProduct: { ...advanced.advancedProduct!, priceFrom: null } })
   assert("prices disabled: price_from stays null", nullAdv.advanced_product?.price_from === null)
+  const a_ = mapV1ProductCard(advanced)
+  const std = mapV1ProductCard({
+    ...advanced,
+    advancedProduct: { ...advanced.advancedProduct!, advancedProductType: "STANDARD", standardPrice: 80 },
+  })
+  assert("STANDARD card: type and the viewer's list price mapped",
+    std.advanced_product?.advanced_product_type === "STANDARD" && std.advanced_product?.standard_price === 80)
+  assert("non-STANDARD card: no list price", a_.advanced_product?.standard_price === null)
 
   console.log("Adapter: page / names / facets")
   const page = mapV1ProductCardPage({

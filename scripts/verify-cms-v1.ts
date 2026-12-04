@@ -173,6 +173,8 @@ const detail: V1ProductDetail = {
         advancedProduct: {
           id: 1293,
           priceFrom: 99,
+          advancedProductType: "SOFA",
+          standardPrice: null,
           categoryPhoto: img(11),
           profiles: [{ id: 2, name: "Alps", language: "en", permalink: "alps-alps-1" }],
         },

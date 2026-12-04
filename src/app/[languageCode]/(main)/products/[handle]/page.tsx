@@ -17,6 +17,7 @@ import type { ProductPageFeature } from "@modules/products/components/product-fe
 import type { ComfortItemData, ComfortGroupData, ComfortSectionData } from "@modules/products/components/comfort-section"
 import type { ContentBlockData } from "@modules/home/components/content-block/types"
 import { activeThemeName } from "themes"
+import { isStandardType } from "@lib/util/standard-product"
 
 const brand = activeThemeName.charAt(0).toUpperCase() + activeThemeName.slice(1)
 
@@ -45,6 +46,14 @@ function mapFurnisystemsProduct(
   labels: { home: string; product: string }
 ): ProductPageData {
   const isAdvanced = container.type === "ADVANCED_PRODUCT" || !!container.advanced_product
+  // A STANDARD (simple) product is stored as an advanced product but is
+  // presented as a plain product: price, quantity, add to cart, no
+  // configurator.
+  const standardFacts = isStandardType(
+    container.advanced_product?.advanced_product_type
+  )
+    ? container.advanced_product?.standard ?? null
+    : null
 
   const profiles = isAdvanced
     ? container.advanced_product?.advanced_product_profiles ?? []
@@ -208,7 +217,15 @@ function mapFurnisystemsProduct(
     comfortData,
     contentBlocks: contentBlocks ?? ((container.content_blocks ?? []) as unknown as ContentBlockData[]),
     languageCode,
-    isAdvancedProduct: isAdvanced,
+    isAdvancedProduct: isAdvanced && !isStandardType(container.advanced_product?.advanced_product_type),
+    standard: standardFacts
+      ? {
+          price: standardFacts.unit_price,
+          listPrice: standardFacts.price,
+          minimumOrderQuantity: standardFacts.minimum_order_quantity ?? 1,
+          outOfStock: standardFacts.out_of_stock,
+        }
+      : null,
     productContainerId: container.id,
     showAllProducts,
     handle,

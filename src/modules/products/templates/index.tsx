@@ -15,6 +15,9 @@ import ComfortSection, {
   type ComfortSectionData,
 } from "@modules/products/components/comfort-section"
 import ConfiguratorButton from "@modules/products/components/configurator/configurator-button"
+import StandardProductActions, {
+  type StandardProductPageData,
+} from "@modules/products/components/standard-product-actions"
 import ProductContentBlocks from "@modules/products/components/product-content-blocks"
 import ProductSection from "@modules/products/components/product-section"
 import type { ContentBlockData } from "@modules/home/components/content-block/types"
@@ -35,6 +38,8 @@ export type ProductPageData = {
   contentBlocks: ContentBlockData[]
   languageCode: string
   isAdvancedProduct: boolean
+  /** STANDARD (simple) product facts; null for every other product. */
+  standard?: StandardProductPageData | null
   productContainerId: number
   showAllProducts: boolean
   handle: string
@@ -65,6 +70,13 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({ product }) => {
               <div
                 className="text-dark-blue prose prose-sm mb-6 md:w-1/2 prose-headings:font-sans prose-headings:font-medium prose-headings:tracking-normal prose-h1:text-heading-1 small:prose-h1:text-heading-1-lg prose-h2:text-heading-2 small:prose-h2:text-heading-2-lg prose-h3:text-heading-3 prose-h4:text-heading-eyebrow prose-h4:uppercase"
                 dangerouslySetInnerHTML={{ __html: product.description }}
+              />
+            )}
+            {product.standard && (
+              <StandardProductActions
+                productContainerId={product.productContainerId}
+                languageCode={product.languageCode}
+                standard={product.standard}
               />
             )}
           </div>

@@ -47,6 +47,7 @@ const PRODUCT_CARD_FRAGMENT = gql`
     }
     advanced_product {
       id
+      advanced_product_type
       price_from
       category_photo {
         id
@@ -316,6 +317,8 @@ const GET_PRODUCT_BY_PERMALINK = gql`
       advanced_product {
         id
         advanced_product_type
+        price_from
+        minimum_order_quantity
         advanced_product_profiles(where: { language: { equals: $language } }) {
           name
           description
@@ -907,6 +910,15 @@ export class ProductsModule {
               isNot: null,
             },
           },
+          // STANDARD (simple) products always pass through too: they are
+          // priced per list with a fallback to the default list and
+          // price_from, never hidden by a missing list row. Mirrors the
+          // backend's buildAdmissionWhere (STANDARD_ADMISSION).
+          {
+            advanced_product: {
+              is: { advanced_product_type: { equals: "STANDARD" } },
+            },
+          },
           // Advanced products must have pricing matching customer's price lists
           {
             advanced_product: {
@@ -1342,6 +1354,8 @@ export class ProductsModule {
         advanced_product: {
           id: number
           advanced_product_type: string | null
+          price_from?: number | null
+          minimum_order_quantity?: number | null
           advanced_product_profiles: RawProfile[]
           category_photo: {
             id: number
@@ -1594,6 +1608,20 @@ export class ProductsModule {
         advanced_product: container.advanced_product
           ? {
               ...container.advanced_product,
+              // GraphQL fallback: a STANDARD product has no per-list price
+              // here, only price_from (the default list's price); the v1
+              // page DTO carries the viewer's list price.
+              standard:
+                container.advanced_product.advanced_product_type === "STANDARD"
+                  ? {
+                      price: container.advanced_product.price_from ?? null,
+                      unit_price: container.advanced_product.price_from ?? null,
+                      minimum_order_quantity:
+                        container.advanced_product.minimum_order_quantity ??
+                        null,
+                      out_of_stock: false,
+                    }
+                  : null,
               advanced_product_profiles: flattenProfiles(
                 container.advanced_product.advanced_product_profiles
               ),

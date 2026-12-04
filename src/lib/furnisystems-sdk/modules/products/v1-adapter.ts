@@ -55,8 +55,11 @@ export interface V1ProductCard {
   } | null
   advancedProduct: {
     id: number
+    advancedProductType: string
     /** null when the login may not see prices (server-enforced). */
     priceFrom: number | null
+    /** STANDARD only: the viewer's list price; null otherwise / prices off. */
+    standardPrice: number | null
     categoryPhoto: V1CardImage | null
     profiles: V1CardProfile[]
   } | null
@@ -161,7 +164,9 @@ export function mapV1ProductCard(card: V1ProductCard): ProductContainer {
     advanced_product: card.advancedProduct
       ? {
           id: card.advancedProduct.id,
+          advanced_product_type: card.advancedProduct.advancedProductType,
           price_from: card.advancedProduct.priceFrom as number,
+          standard_price: card.advancedProduct.standardPrice ?? null,
           category_photo: mapImage(card.advancedProduct.categoryPhoto),
           advanced_product_profiles: (card.advancedProduct.profiles ?? []).map(
             mapProfile

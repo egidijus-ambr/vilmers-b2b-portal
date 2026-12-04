@@ -14,13 +14,20 @@ import { getCustomerMarket } from "@lib/util/customer-market"
 import { features } from "@lib/features"
 import { activeTheme } from "themes"
 import NewBadge from "@modules/common/components/new-badge"
+import { discountedUnitPrice, isStandardType } from "@lib/util/standard-product"
 
 function extractProductDisplayData(
   container: ProductContainer,
   language: SupportedLanguage
 ) {
+  // A STANDARD (simple) product is stored as an advanced product but has no
+  // configurator: it links to its plain product page and shows one price.
+  const isStandard = isStandardType(
+    container.advanced_product?.advanced_product_type
+  )
   const isAdvanced =
-    container.type === "AdvancedProduct" || !!container.advanced_product
+    !isStandard &&
+    (container.type === "AdvancedProduct" || !!container.advanced_product)
 
   const categoryName =
     container.primary_category?.category_profiles?.find(
@@ -29,23 +36,40 @@ function extractProductDisplayData(
     container.primary_category?.category_profiles?.[0]?.name ??
     null
 
-  if (isAdvanced && container.advanced_product) {
+  if ((isAdvanced || isStandard) && container.advanced_product) {
     const product = container.advanced_product
     const profile =
       product.advanced_product_profiles?.find((p) => p.language === language) ||
       product.advanced_product_profiles?.[0]
     const image = product.category_photo
 
+    // STANDARD: the viewer's list price (null when the login may not see
+    // prices: no label). The GraphQL fallback has no per-list price, so it
+    // shows price_from.
+    const standardPrice = isStandard
+      ? discountedUnitPrice(
+          product.standard_price !== undefined
+            ? product.standard_price
+            : product.price_from,
+          container.discount
+        )
+      : null
+
     return {
       name: profile?.name ?? "",
       reference: container.reference ?? null,
       handle: profile?.meta_information?.permalink ?? null,
       image: image?.src_md || image?.src || null,
-      priceLabel: formatPrice({
-        amount: product.price_from,
-        language,
-      }),
-      isFromPrice: true,
+      priceLabel: isStandard
+        ? standardPrice != null
+          ? formatPrice({ amount: standardPrice, language })
+          : ""
+        : formatPrice({
+            amount: product.price_from,
+            language,
+          }),
+      isFromPrice: !isStandard,
+      isStandard,
       isAdvanced,
       categoryName,
     }
@@ -61,6 +85,7 @@ function extractProductDisplayData(
       image: null,
       priceLabel: "",
       isFromPrice: false,
+      isStandard,
       isAdvanced,
       categoryName,
     }
@@ -88,6 +113,7 @@ function extractProductDisplayData(
     image: image?.src_md || image?.src || null,
     priceLabel: formatPrice({ amount: price, language }),
     isFromPrice: false,
+    isStandard,
     isAdvanced,
     categoryName,
   }
@@ -106,7 +132,7 @@ export default function B2BProductCard({
   cardClassName,
   imageBackgroundClass,
 }: B2BProductCardProps) {
-  const { name, handle, image, priceLabel, isFromPrice, isAdvanced, categoryName } =
+  const { name, handle, image, priceLabel, isStandard, isAdvanced, categoryName } =
     extractProductDisplayData(container, language)
 
   const { t } = useTranslations("account")
@@ -204,6 +230,14 @@ export default function B2BProductCard({
           <h3 className="text-sm font-medium text-gray-900 line-clamp-2">
             {name}
           </h3>
+          {isStandard && priceLabel && (
+            <p
+              className="text-sm text-gray-600"
+              data-testid="standard-card-price"
+            >
+              {priceLabel}
+            </p>
+          )}
         </div>
       </LocalizedClientLink>
     </li>
