@@ -1,20 +1,16 @@
 "use server"
 
 /**
- * Checkout server actions. Transport per request
- * (./v1-transport-rule.ts selectCheckoutTransport, via ./checkout-v1.ts
- * runCheckoutCall):
- *   v1        GET /me/addresses and POST /me/orders (./checkout-v1.ts). The
- *             server builds the order from the cart and empties it in the
- *             same transaction; the body carries no items / prices / totals
- *             / payment method.
- *   graphql   legacy-token-only sessions (and a v1 401 with a `_furni_jwt`):
- *             the unchanged GraphQL checkout (./checkout-graphql.ts). For
- *             the order, placeCheckoutOrderAction answers `useGraphql` and
- *             the form then builds the legacy variables and calls
- *             placeOrderGraphqlAction.
- *   no-session nothing is sent (GraphQL createNewOrder is public: it is
- *             never called without a `_furni_jwt`).
+ * Checkout server actions: REST v1 only (./v1-transport-rule.ts
+ * selectCheckoutTransport, via ./checkout-v1.ts runCheckoutCall):
+ *   v1         GET /me/addresses and POST /me/orders (./checkout-v1.ts). The
+ *              server builds the order from the cart and empties it in the
+ *              same transaction; the body carries no items / prices / totals
+ *              / payment method.
+ *   no-session no usable v1 token (a guest, a legacy-only login, a v1 401):
+ *              nothing is sent and the caller gets the "session" failure.
+ *              There is NO GraphQL fallback (createNewOrder is never called
+ *              by the portal).
  */
 import { unstable_noStore } from "next/cache"
 import { isV1ProblemError } from "@lib/furnisystems-sdk/client/v1-data"
@@ -28,7 +24,6 @@ import { actingCustomerIdForV1 } from "./v1-acting"
 import { getV1RequestContext } from "./v1-transport"
 import { CartScopeMismatchError, resolveV1CartCaller, type V1CartCaller } from "./carts-v1"
 import { runCheckoutCall, v1GetCheckoutAddresses, v1PlaceOrder } from "./checkout-v1"
-import { fetchAddressesGraphql, placeOrderGraphql } from "./checkout-graphql"
 import { describeV1Error } from "./me-v1"
 import type { AddressesResult, PlaceOrderResult } from "./checkout-types"
 
@@ -49,7 +44,7 @@ function v1Caller(bearer: string, knownOwner?: number | null): Promise<V1CartCal
  * Delivery addresses of the customer the checkout is for. v1: the acting
  * scope decides (the client's `customerId` is only cross-checked against
  * it); a refused / stale acting header is an error, never the caller's own
- * addresses. GraphQL (legacy): getAddresses(customerId), as before.
+ * addresses.
  */
 export async function fetchCustomerAddresses(customerId: number): Promise<AddressesResult> {
   unstable_noStore()
@@ -62,7 +57,6 @@ export async function fetchCustomerAddresses(customerId: number): Promise<Addres
           await v1Caller(bearer, Number.isInteger(customerId) ? customerId : undefined)
         ),
       }),
-      graphql: async () => ({ ok: true, addresses: await fetchAddressesGraphql(customerId) }),
       noSession: () => ({ ok: false }),
     })
   } catch (error) {
@@ -74,7 +68,7 @@ export async function fetchCustomerAddresses(customerId: number): Promise<Addres
   }
 }
 
-/** Places the order on v1, or tells the form to use the legacy GraphQL path. */
+/** Places the order on v1. */
 export async function placeCheckoutOrderAction(
   input: CheckoutOrderInput
 ): Promise<PlaceOrderResult> {
@@ -83,8 +77,6 @@ export async function placeCheckoutOrderAction(
     const ctx = await getV1RequestContext()
     return await runCheckoutCall<PlaceOrderResult>(ctx, {
       v1: async (bearer) => {
-        // Built only on the v1 arm: a legacy session's checkout never
-        // depends on the v1 body rules.
         const built = buildV1PlaceOrderBody(input)
         if (!built.ok) {
           return { success: false, failure: { kind: "invalid", reloadCart: false } }
@@ -93,11 +85,9 @@ export async function placeCheckoutOrderAction(
         return {
           success: true,
           orderId: order.id,
-          transport: "v1",
           replayed: order.replayed === true,
         }
       },
-      graphql: async () => ({ success: false, useGraphql: true }),
       noSession: () => ({
         success: false,
         failure: { kind: "session", reloadCart: false },
@@ -120,20 +110,4 @@ export async function placeCheckoutOrderAction(
     console.error("[checkout] order failed:", (error as Error)?.name ?? error)
     return { success: false, failure: { kind: "unconfirmed", reloadCart: true } }
   }
-}
-
-/**
- * LEGACY: the unchanged GraphQL createNewOrder (client-built variables).
- * Only with a `_furni_jwt` (createNewOrder is public on the backend; without
- * a token it is never sent). DELETE with ./checkout-graphql.ts.
- */
-export async function placeOrderGraphqlAction(
-  variables: Record<string, any>
-): Promise<PlaceOrderResult> {
-  unstable_noStore()
-  const ctx = await getV1RequestContext()
-  if (!ctx.hasLegacyJwt) {
-    return { success: false, failure: { kind: "session", reloadCart: false } }
-  }
-  return placeOrderGraphql(variables)
 }

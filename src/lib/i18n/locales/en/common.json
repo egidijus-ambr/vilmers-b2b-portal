@@ -252,7 +252,6 @@
   "checkout-customer-information": "Customer information",
   "customer-code": "Customer code",
   "checkout-select-order-type": "Please select an order type",
-  "checkout-no-payment-method": "No payment method available. Please contact support.",
   "checkout-place-order-failed": "Failed to place order. Please try again.",
   "checkout-place-order": "Place Order",
   "checkout-placing-order": "Placing order...",

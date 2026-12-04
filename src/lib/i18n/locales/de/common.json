@@ -252,7 +252,6 @@
   "checkout-customer-information": "Kundeninformationen",
   "customer-code": "Kundencode",
   "checkout-select-order-type": "Bitte wählen Sie eine Auftragsart aus",
-  "checkout-no-payment-method": "Keine Zahlungsmethode verfügbar. Bitte kontaktieren Sie den Support.",
   "checkout-place-order-failed": "Die Bestellung konnte nicht aufgegeben werden. Bitte versuchen Sie es erneut.",
   "checkout-place-order": "Bestellung aufgeben",
   "checkout-placing-order": "Bestellung wird aufgegeben...",

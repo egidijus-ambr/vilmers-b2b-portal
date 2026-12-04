@@ -17,7 +17,6 @@ import { paletteErrorMessage } from "@lib/fabric-palettes/palette-error-message"
 import DeliveryAddressForm, { AddressFormData } from "@modules/checkout/components/delivery-address-form"
 import ShippingDetails from "@modules/checkout/components/shipping-details"
 import { Address } from "@modules/checkout/components/address-select"
-import { placeLegacyGraphqlOrder } from "./legacy-graphql-order"
 
 export interface CheckoutFormHandle {
   placeOrder: () => Promise<void>
@@ -35,7 +34,7 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
   const router = useRouter()
   const params = useParams()
   const languageCode = params.languageCode as string
-  const { cart, items, refreshCart } = useCart()
+  const { cart, refreshCart } = useCart()
   const { t: tc } = useTranslations("common")
   const { actingCustomer: customer, isAgentOrAdmin } = useActingCustomer() as {
     actingCustomer: any
@@ -107,7 +106,7 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
     return () => clearTimeout(timer)
   }, [submitAttempt])
 
-  /** Translated text for a failed order (v1 problem kinds, legacy errors). */
+  /** Translated text for a failed order (v1 problem kinds). */
   function failureMessage(failure: CheckoutFailure): string {
     const palette = paletteErrorMessage(tc, failure.code, failure.items)
     if (palette) return palette
@@ -123,8 +122,6 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
       case "unconfirmed":
         return tc("checkout-order-unconfirmed")
       default:
-        if (failure.code === "NO_PAYMENT_METHOD") return tc("checkout-no-payment-method")
-        // Legacy GraphQL errors keep showing their message, as before.
         return failure.message || tc("checkout-place-order-failed")
     }
   }
@@ -151,8 +148,6 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
     try {
       let result: PlaceOrderResult
       try {
-        // v1 first; the server answers `useGraphql` for a legacy-only
-        // session (nothing sent), and only then the legacy path runs.
         result = await placeCheckoutOrderAction({
           cartId: cart?.id != null ? Number(cart.id) : 0,
           locale: languageCode,
@@ -164,17 +159,6 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
               : null,
           address: addressData,
         })
-        if (!result.success && result.useGraphql) {
-          result = await placeLegacyGraphqlOrder({
-            cartId: cart?.id != null ? Number(cart.id) : null,
-            items,
-            customer,
-            addressData,
-            orderType,
-            deliveryDate,
-            languageCode,
-          })
-        }
       } catch {
         // The server action itself got no answer: the order may exist.
         // No automatic retry; reload the cart (empty = it went through). A
@@ -187,15 +171,11 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
 
       if (result.success) {
         navigating = true
-        // Full navigation: the cart context reloads (v1 emptied the cart in
-        // the order transaction; the legacy path removed the lines itself).
+        // Full navigation: the cart context reloads (the server emptied the
+        // cart in the order transaction).
         window.location.href = `/${languageCode}/account/orders/details/${encodeURIComponent(
           String(result.orderId)
         )}?placed=1`
-        return
-      }
-      if (result.useGraphql) {
-        setError(tc("checkout-place-order-failed"))
         return
       }
       setError(failureMessage(result.failure))

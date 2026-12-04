@@ -264,7 +264,7 @@ export type CheckoutFailureKind =
   | "unprocessable"
   /** 400: the body was refused (should not happen: the builder validates). */
   | "invalid"
-  /** 401 with no legacy fallback, or no session at all: sign in again. */
+  /** 401, or no usable v1 session at all: sign in again. */
   | "session"
   /** 403 / 429 / 503: generic "failed, try again". Nothing was written. */
   | "failed"

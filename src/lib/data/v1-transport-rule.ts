@@ -56,7 +56,7 @@
  *   longer mean "the GraphQL side ended the login".
  *   Without `_furni_jwt` there is nothing to fall back to: a v1 401 on an
  *   identity call fails closed (./me-v1.ts runIdentityCall), and checkout
- *   never sends GraphQL createNewOrder (selectCheckoutTransport).
+ *   never sends GraphQL createNewOrder (the portal has no such call any more).
  *
  * A v1 401 on a call made under "v1" re-routes that one call to the GraphQL
  * path (the "usable token" premise was false) when a `_furni_jwt` is present
@@ -119,12 +119,9 @@
  *      products getSofaPricelistExportProducts (+ its document, its
  *      buildComponentPricedBranch helper, and buildWhereFilter if nothing
  *      else uses it).
- *   9. checkout (POST /me/orders, GET /me/addresses): delete
- *      ./checkout-graphql.ts, src/modules/checkout/templates/checkout-form/
- *      legacy-graphql-order.ts, src/modules/checkout/queries/
- *      checkout-queries.ts, placeOrderGraphqlAction and the `useGraphql`
- *      answer in ./checkout.ts / ./checkout-types.ts, and the `graphql` arm
- *      of ./checkout-v1.ts runCheckoutCall.
+ *   9. checkout (POST /me/orders, GET /me/addresses): DONE (stage 1 of the
+ *      sales-documents refactor): checkout is v1-only, the GraphQL files,
+ *      placeOrderGraphqlAction and the `useGraphql` answer are gone.
  *  10. magic links: the login flow itself sends no GraphQL (both link
  *      shapes verify on v1; the GraphQL verifyMagicLinkForB2BCustomer path
  *      is gone). Set NORMAL_LINK_INCLUDES_LEGACY_TOKEN to false in
@@ -182,24 +179,21 @@ export function selectIdentityTransport(
 }
 
 /**
- * Checkout (POST /me/orders, GET /me/addresses): the identity rule, with one
- * difference: GraphQL `createNewOrder` is public on the backend (shield
- * `allow`), so the GraphQL arm is ONLY taken with a `_furni_jwt` to send.
- * Anything else that is not v1 (a true guest, a v1-only session whose token
- * is not usable on this request) gets "no-session": nothing is sent.
- *   onV1Unauthorized: what a v1 401 turns into (the 401 is answered before
- *   any write, so a GraphQL retry cannot duplicate an order).
+ * Checkout (POST /me/orders, GET /me/addresses): v1 only. A usable v1
+ * bearer on a v1 identity -> v1; anything else (a true guest, a legacy-only
+ * login, a v1 session whose token is not usable on this request) gets
+ * "no-session": nothing is sent, the caller fails closed. There is no
+ * GraphQL arm: createNewOrder is public on the backend, so a fallback would
+ * be an unauthenticated order path. A v1 401 is answered before any write,
+ * and also ends in "no-session".
  */
-export type CheckoutTransport = "v1" | "graphql" | "no-session"
+export type CheckoutTransport = "v1" | "no-session"
 
 export function selectCheckoutTransport(
   identity: IdentityTransport,
-  hasBearer: boolean,
-  hasLegacyJwt: boolean
+  hasBearer: boolean
 ): CheckoutTransport {
-  if (identity === "v1" && hasBearer) return "v1"
-  if (identity !== "guest" && hasLegacyJwt) return "graphql"
-  return "no-session"
+  return identity === "v1" && hasBearer ? "v1" : "no-session"
 }
 
 /**
@@ -221,12 +215,6 @@ export type LegacyFallback = "graphql" | "none"
 
 export function legacyGraphqlFallback(hasLegacyJwt: boolean): LegacyFallback {
   return hasLegacyJwt ? "graphql" : "none"
-}
-
-export function checkoutTransportOnV1Unauthorized(
-  hasLegacyJwt: boolean
-): Exclude<CheckoutTransport, "v1"> {
-  return hasLegacyJwt ? "graphql" : "no-session"
 }
 
 /**

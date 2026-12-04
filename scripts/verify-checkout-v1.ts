@@ -6,8 +6,9 @@
 //     503 / lost answer) incl. a real problem+json through the v1 client and
 //     paletteErrorMessage on it;
 //   - the checkout transport choice (selectCheckoutTransport,
-//     runCheckoutCall: GraphQL createNewOrder is never reached without a
-//     `_furni_jwt`) and the v1-only session rule;
+//     runCheckoutCall: v1 only, no GraphQL arm exists; a v1 401 / a
+//     legacy-only login / a guest all fail closed) and the v1-only session
+//     rule;
 //   - the real request functions of src/lib/data/checkout-v1.ts (path,
 //     method, body, X-Acting-Customer-Id, no retry).
 // No backend, no network: fetch is a stub.
@@ -40,7 +41,6 @@ import { V1ProblemError, v1DataPost } from "../src/lib/furnisystems-sdk/client/v
 import { toActionError } from "../src/lib/fabric-palettes/palette-error"
 import { paletteErrorMessage } from "../src/lib/fabric-palettes/palette-error-message"
 import {
-  checkoutTransportOnV1Unauthorized,
   effectiveV1Status,
   hasLoggedInSession,
   selectCheckoutTransport,
@@ -204,44 +204,40 @@ async function main() {
   assert("same message as the GraphQL error of the legacy path", paletteErrorMessage(t, gql.code, gql.items) === paletteErrorMessage(t, pal.code, pal.items as any))
 
   console.log("Transport: checkout")
-  assert("v1 identity + bearer -> v1", selectCheckoutTransport("v1", true, true) === "v1" && selectCheckoutTransport("v1", true, false) === "v1")
-  assert("legacy-only login -> graphql", selectCheckoutTransport("graphql", false, true) === "graphql")
-  assert("v1 without a usable token and no jwt -> no-session (createNewOrder is public: never sent)", selectCheckoutTransport("graphql", false, false) === "no-session")
-  assert("guest -> no-session", selectCheckoutTransport("guest", false, false) === "no-session")
-  assert("v1 401: graphql only with a jwt", checkoutTransportOnV1Unauthorized(true) === "graphql" && checkoutTransportOnV1Unauthorized(false) === "no-session")
+  assert("v1 identity + bearer -> v1", selectCheckoutTransport("v1", true) === "v1")
+  assert("legacy-only login -> no-session (no GraphQL fallback)", selectCheckoutTransport("graphql", false) === "no-session")
+  assert("v1 identity without a usable token -> no-session", selectCheckoutTransport("v1", false) === "no-session")
+  assert("guest -> no-session", selectCheckoutTransport("guest", false) === "no-session")
 
   process.env.NEXT_PUBLIC_BACKEND_REST_API = "http://b/api"
   const co = require("../src/lib/data/checkout-v1") as typeof import("../src/lib/data/checkout-v1")
   const trace: string[] = []
   const calls = (v1: () => Promise<string>) => ({
     v1: async (bearer: string) => { trace.push(`v1:${bearer}`); return v1() },
-    graphql: async () => { trace.push("graphql"); return "graphql" },
     noSession: () => { trace.push("none"); return "none" },
   })
   const ok = async () => "v1"
   const un = async (): Promise<string> => { throw new V1ProblemError({ status: 401, code: "UNAUTHENTICATED" }) }
   trace.length = 0
-  assert("run: v1 session -> v1 only", (await co.runCheckoutCall({ identity: "v1", bearer: "B", hasLegacyJwt: true }, calls(ok))) === "v1" && eq(trace, ["v1:B"]))
+  assert("run: v1 session -> v1 only", (await co.runCheckoutCall({ identity: "v1", bearer: "B" }, calls(ok))) === "v1" && eq(trace, ["v1:B"]))
   trace.length = 0
-  assert("run: v1 401 with jwt -> GraphQL once", (await co.runCheckoutCall({ identity: "v1", bearer: "B", hasLegacyJwt: true }, calls(un))) === "graphql" && eq(trace, ["v1:B", "graphql"]))
-  trace.length = 0
-  assert("run: v1-only session 401 -> no-session, GraphQL never called", (await co.runCheckoutCall({ identity: "v1", bearer: "B", hasLegacyJwt: false }, calls(un))) === "none" && eq(trace, ["v1:B", "none"]))
+  assert("run: v1 401 (expired / revoked token) -> no-session, fails closed, no retry", (await co.runCheckoutCall({ identity: "v1", bearer: "B" }, calls(un))) === "none" && eq(trace, ["v1:B", "none"]))
   trace.length = 0
   let thrown: unknown = null
   try {
-    await co.runCheckoutCall({ identity: "v1", bearer: "B", hasLegacyJwt: true }, calls(async () => { throw new V1ProblemError({ status: 409, code: "CONFLICT" }) }))
+    await co.runCheckoutCall({ identity: "v1", bearer: "B" }, calls(async () => { throw new V1ProblemError({ status: 409, code: "CONFLICT" }) }))
   } catch (e) { thrown = e }
-  assert("run: other v1 failures are thrown (no GraphQL, no retry)", (thrown as V1ProblemError)?.status === 409 && eq(trace, ["v1:B"]))
+  assert("run: other v1 failures are thrown (no retry)", (thrown as V1ProblemError)?.status === 409 && eq(trace, ["v1:B"]))
   trace.length = 0
-  assert("run: legacy-only -> GraphQL, no v1 call", (await co.runCheckoutCall({ identity: "graphql", bearer: null, hasLegacyJwt: true }, calls(ok))) === "graphql" && eq(trace, ["graphql"]))
+  assert("run: legacy-only login -> nothing sent, no v1 call", (await co.runCheckoutCall({ identity: "graphql", bearer: null }, calls(ok))) === "none" && eq(trace, ["none"]))
   trace.length = 0
-  assert("run: guest -> nothing sent", (await co.runCheckoutCall({ identity: "guest", bearer: null, hasLegacyJwt: false }, calls(ok))) === "none" && eq(trace, ["none"]))
+  assert("run: guest -> nothing sent", (await co.runCheckoutCall({ identity: "guest", bearer: null }, calls(ok))) === "none" && eq(trace, ["none"]))
 
   console.log("v1-only session rule (impersonation without a legacy token)")
   const status = effectiveV1Status("ok", false)
   assert("v1 cookies without _furni_jwt keep 'ok'", status === "ok")
   assert("identity v1 (not guest)", selectIdentityTransport(status, false) === "v1")
-  assert("checkout v1", selectCheckoutTransport(selectIdentityTransport(status, false), true, false) === "v1")
+  assert("checkout v1", selectCheckoutTransport(selectIdentityTransport(status, false), true) === "v1")
   assert("logged in for the private-page gates", hasLoggedInSession(true, false))
   assert("true guest unchanged", selectIdentityTransport(effectiveV1Status("anonymous", false), false) === "guest" && !hasLoggedInSession(false, false))
 

@@ -252,7 +252,6 @@
   "checkout-customer-information": "Informations client",
   "customer-code": "Code client",
   "checkout-select-order-type": "Veuillez sélectionner un type de commande",
-  "checkout-no-payment-method": "Aucun mode de paiement disponible. Veuillez contacter le support.",
   "checkout-place-order-failed": "Échec de la commande. Veuillez réessayer.",
   "checkout-place-order": "Passer la commande",
   "checkout-placing-order": "Commande en cours...",

@@ -16,13 +16,7 @@ export type PlaceOrderResult =
   | {
       success: true
       orderId: string | number
-      transport: "v1" | "graphql"
       /** v1: the cart had already placed this order (200 replay). */
       replayed: boolean
     }
-  /**
-   * The request has no usable v1 token but a legacy `_furni_jwt`: run the
-   * legacy GraphQL checkout (placeOrderGraphqlAction). Nothing was sent.
-   */
-  | { success: false; useGraphql: true }
-  | { success: false; useGraphql?: false; failure: CheckoutFailure }
+  | { success: false; failure: CheckoutFailure }
