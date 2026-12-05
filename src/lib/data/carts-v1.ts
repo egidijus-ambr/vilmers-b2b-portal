@@ -23,8 +23,8 @@ import "server-only"
  * v1 401 re-runs that one call on GraphQL (nothing was written: the 401 is
  * answered before the handler); every other v1 failure is THROWN to the
  * action, which turns it into its usual error answer (fail closed).
- * The checkout (createNewOrder) stays on GraphQL and reads / removes the
- * same rows: ids are shared.
+ * The checkout (REST v1 POST /me/orders, ./checkout.ts) builds the order
+ * from, and empties, the same cart rows on the server.
  */
 import {
   v1DataDelete,

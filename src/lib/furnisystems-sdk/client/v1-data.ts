@@ -351,9 +351,10 @@ export async function v1DataGetBinary(
 
 /**
  * 403 `ACTING_NOT_ALLOWED`: the caller sent X-Acting-Customer-Id but may not
- * act for anyone (a sub-account login, an impersonated session, a role that
- * cannot act; furnisystems-backend src/api/v1/serviceErrors.ts toProblem,
- * since 13c1182). Their own scope is then the right answer. Every other 403
+ * act for anyone (a sub-account login, a role that cannot act, an
+ * impersonation by a staff role that may not impersonate that customer
+ * directly; furnisystems-backend src/auth/acting.ts actingRefusal, mapped by
+ * src/api/v1/serviceErrors.ts toProblem). Their own scope is then the right answer. Every other 403
  * (`FORBIDDEN`: a policy denial) is NOT about the acting header.
  */
 export const ACTING_NOT_ALLOWED = "ACTING_NOT_ALLOWED"

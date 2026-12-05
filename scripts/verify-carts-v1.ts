@@ -1,6 +1,6 @@
 // Unit checks for portal REST slices 8/9 (carts, cart lines, cart offers on
 // REST v1, backend 13c1182): the DTO -> portal-type adapters (the fields the
-// GraphQL checkout builds createNewOrder from), the add-item body, the offer
+// cart and offer pages read), the add-item body, the offer
 // query, the v1 client's PATCH / DELETE / problem `items`, the v1 branch of
 // toActionError, and the real request functions of src/lib/data/carts-v1.ts
 // (paths, methods, bodies, X-Acting-Customer-Id on EVERY call, no retry).

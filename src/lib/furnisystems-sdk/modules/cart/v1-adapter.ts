@@ -9,12 +9,10 @@
  * (DTOs: src/dto/carts.dto.ts, src/api/v1/modules/me/{cartSchemas,
  * offerRoutes}.ts; backend commit 13c1182).
  *
- * Checkout (still GraphQL createNewOrder) builds its order lines from the
- * mapped items, so ids stay NUMBERS (GraphQL Int), and
- * `cartItemFabrics[].{fabric,fabric_group,combination_option}.id`,
- * `fabric.id`, `fabric_group.id`, `fabricCombination.id`,
- * `additional_components[].id`, `components_by_module` and
- * `productContainerId` must all survive (checkout-form buildAdvancedProductData).
+ * Ids stay NUMBERS (as the GraphQL types' Int). The checkout is REST v1
+ * POST /me/orders (src/lib/data/checkout.ts): the server builds the order
+ * lines from the stored cart, so the checkout no longer reads these mapped
+ * items to build an order.
  *
  * Not served by v1 (and not read by the portal): `CartItem.metadata`,
  * `category_photo.display_order` (filled with 0), the item's `cartId`

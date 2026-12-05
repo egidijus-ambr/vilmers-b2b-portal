@@ -111,8 +111,10 @@ async function resolveActingCustomerState(): Promise<{
     // admin may act for the customer and returns its full profile (tags,
     // price lists, palettes, files, components), as searchCustomers({ids})
     // did. 404 = unknown / unmanaged / not live -> the cookie is stale.
-    // 403 (acting refused, e.g. an impersonated session, D8) -> null,
-    // cookie kept. Anything else (429 / 5xx / network) is THROWN, exactly as
+    // 403 (acting refused for this session: a sub-account login, a role
+    // that cannot act, or an impersonation by a staff role that may not
+    // impersonate this customer directly; furnisystems-backend
+    // src/auth/acting.ts actingRefusal) -> null, cookie kept. Anything else (429 / 5xx / network) is THROWN, exactly as
     // a GraphQL searchCustomers failure is: callers tell "backend down"
     // from "no acting customer" (pricelist export 502 vs 409, the
     // selector's resync keeps its state).

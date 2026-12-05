@@ -4,10 +4,13 @@ import "server-only"
  * X-Acting-Customer-Id for every v1 call (catalogue, /me surfaces, BFF
  * proxies): the acting cookie, sent ONLY when the backend's current role of
  * the session customer (getSessionCustomer, i.e. GET /me without the header,
- * or GraphQL getMe on a legacy session) is agent or admin.
+ * or GraphQL getMe on a legacy session) is agent, manager or admin.
  *
  * The role rule is src/lib/util/roles.ts canActForCustomers (agent, manager,
- * admin, case-insensitive: the backend's ACTING_ROLES, src/auth/scopes.ts).
+ * admin, case-insensitive). It mirrors the role part of the backend rule,
+ * furnisystems-backend src/auth/acting.ts (ACTING_ROLES, actingRefusal,
+ * canActAsCustomer), which also checks the session and the target and
+ * answers 403 / 404 when the portal's guess is wrong.
  * getMe is only consulted when the cookie is set.
  */
 import { cookies } from "next/headers"
