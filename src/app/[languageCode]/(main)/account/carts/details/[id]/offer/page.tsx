@@ -1,4 +1,5 @@
-import { requireAccountCustomer } from "@lib/data/account-page"
+import { requireAccountCustomer, sessionCanSeePrices } from "@lib/data/account-page"
+import { stripOfferPrices } from "@lib/util/strip-prices"
 import { getCartOffer } from "@lib/data/offer-pdf"
 import OfferClient from "./offer-client"
 
@@ -15,7 +16,11 @@ export default async function CartOfferPage({
   await requireAccountCustomer(languageCode)
 
   const cartId = Number(id)
-  const data = Number.isInteger(cartId) ? await getCartOffer(cartId, languageCode) : null
+  const rawData = Number.isInteger(cartId)
+    ? await getCartOffer(cartId, languageCode)
+    : null
+  const data =
+    rawData && !(await sessionCanSeePrices()) ? stripOfferPrices(rawData) : rawData
 
   return <OfferClient initialData={data} />
 }

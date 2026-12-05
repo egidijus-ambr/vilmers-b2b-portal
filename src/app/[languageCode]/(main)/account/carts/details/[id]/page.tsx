@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
-import { requireAccountCustomer } from "@lib/data/account-page"
+import { requireAccountCustomer, sessionCanSeePrices } from "@lib/data/account-page"
+import { stripCartPrices } from "@lib/util/strip-prices"
 import { getCartDetail } from "@lib/data/carts"
 import CartDetailsView from "./cart-details-view"
 
@@ -12,8 +13,9 @@ export default async function CartDetailsPage({
   await requireAccountCustomer(languageCode)
 
   const cartId = Number(id)
-  const cart = Number.isInteger(cartId) ? await getCartDetail(cartId) : null
-  if (!cart) notFound()
+  const rawCart = Number.isInteger(cartId) ? await getCartDetail(cartId) : null
+  if (!rawCart) notFound()
+  const cart = (await sessionCanSeePrices()) ? rawCart : stripCartPrices(rawCart)
 
   return <CartDetailsView detailCart={cart} />
 }

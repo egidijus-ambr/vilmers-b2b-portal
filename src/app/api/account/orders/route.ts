@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSessionCustomer } from "@lib/data/session-customer"
 import { listOrdersWithPagination } from "@lib/data/orders"
+import { sessionCanSeePrices } from "@lib/data/account-page"
+import { stripOrdersPagePrices } from "@lib/util/strip-prices"
 import { jsonError, PRIVATE_NO_STORE } from "@lib/data/v1-bff"
 
 /**
@@ -24,7 +26,9 @@ export async function GET(request: NextRequest) {
   const offset = Math.max(parseInt(sp.get("offset") ?? "0", 10) || 0, 0)
   const q = (sp.get("q") ?? "").slice(0, 200)
 
-  const result = await listOrdersWithPagination(limit, offset, q || undefined)
+  const raw = await listOrdersWithPagination(limit, offset, q || undefined)
+  // Amounts never leave the server for a prices-hidden login (GraphQL path).
+  const result = (await sessionCanSeePrices()) ? raw : stripOrdersPagePrices(raw)
   return NextResponse.json(result, {
     headers: { "Cache-Control": PRIVATE_NO_STORE },
   })

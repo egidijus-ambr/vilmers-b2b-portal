@@ -1,4 +1,9 @@
-import { getAccountScopeKey, requireAccountCustomer } from "@lib/data/account-page"
+import {
+  getAccountScopeKey,
+  requireAccountCustomer,
+  sessionCanSeePrices,
+} from "@lib/data/account-page"
+import { stripOrdersPagePrices } from "@lib/util/strip-prices"
 import { listOrdersWithPagination } from "@lib/data/orders"
 import { toOrdersPageState } from "@modules/account/components/orders-table/page-state"
 import OrdersView from "./orders-view"
@@ -13,10 +18,12 @@ export default async function OrdersPage({
   const { languageCode } = await params
   const customer = await requireAccountCustomer(languageCode)
 
-  const [orders, scopeKey] = await Promise.all([
+  const [rawOrders, scopeKey, canSeePrices] = await Promise.all([
     listOrdersWithPagination(PAGE_SIZE, 0),
     getAccountScopeKey(customer),
+    sessionCanSeePrices(),
   ])
+  const orders = canSeePrices ? rawOrders : stripOrdersPagePrices(rawOrders)
 
   return (
     <OrdersView

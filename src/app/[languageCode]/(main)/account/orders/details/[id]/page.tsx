@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation"
-import { requireAccountCustomer } from "@lib/data/account-page"
+import { requireAccountCustomer, sessionCanSeePrices } from "@lib/data/account-page"
+import { stripOrderDetailPrices } from "@lib/util/strip-prices"
 import { retrieveOrder } from "@lib/data/orders"
 import { features } from "@lib/features"
 import OrderDetailsView from "./order-details-view"
@@ -26,8 +27,11 @@ export default async function OrderDetailsPage({ params, searchParams }: Props) 
   if (!features.orderDetails) redirect(`/${languageCode}/account/orders`)
   await requireAccountCustomer(languageCode)
 
-  const order = await retrieveOrder(id)
-  if (!order) notFound()
+  const rawOrder = await retrieveOrder(id)
+  if (!rawOrder) notFound()
+  const order = (await sessionCanSeePrices())
+    ? rawOrder
+    : stripOrderDetailPrices(rawOrder)
 
   return (
     <OrderDetailsView

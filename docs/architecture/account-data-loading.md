@@ -78,9 +78,14 @@ account pages too, which replaces the old `actingCustomerId` effect dependency.
   for a guest.
 * **Unavoidable client reads** (orders paging/search): plain `GET
   /api/account/orders` (Route Handler) with `AbortController`; the first page
-  is server-rendered. Never a server action. The table adopts new server props
-  after `router.refresh()` (acting-customer switch) by resetting its state when
-  the `initialData` identity changes.
+  is server-rendered. Never a server action. The table's search / page state
+  resets only when the DATA SCOPE changes: the server page computes
+  `getAccountScopeKey()` (customer id + effective acting customer id, in the
+  same render that read `initialData`) and the parent renders
+  `<OrdersTable key={scopeKey}>`. A scope change remounts it (fresh state, the
+  unmount cleanup aborts in-flight requests); an unrelated `router.refresh()`
+  (cart drift resync) keeps search and page. Do not key on client acting state:
+  it changes before the refreshed props arrive.
 
 ### Post-checkout banner (`?placed=1`)
 
@@ -112,8 +117,8 @@ Deliberately left:
   server-provide the initial cart and keep actions for mutations only.
 * `ActingCustomerProvider` hydration and `getClaimsLink` (click-time action:
   a user-initiated one-shot, followed by a full navigation) stay actions.
-* Dead code kept: `getLoginPage` / `retrieveCustomer` in `lib/data/customer.ts`
-  (`retrieveCustomer` is still used by `getSessionCustomer`).
+* Dead code kept: `retrieveCustomer` in `lib/data/customer.ts` (still used by
+  `getSessionCustomer`). `getLoginPage` was removed.
 
 ## SSR consequences (new with this change)
 
@@ -123,5 +128,36 @@ audited for browser globals (none: `window`/`document` uses are in handlers and
 effects). Date formatting used the host locale/zone and would mismatch on
 hydration, so tables and order details use `lib/util/format-date.ts` (UI-language
 locale, fixed UTC zone): a deliberate display change from browser locale to UI
-language. `offer-client.tsx` still formats "today" with the host zone (only
-differs near midnight).
+language. `offer-client.tsx` formats "today" in the viewer's local zone, but only after
+mount (empty in the server render), so there is no hydration mismatch and
+the printed date is the user's own date.
+
+## Stale acting cookie
+
+`actingCustomerId` is a plain client-written cookie; a server render cannot
+delete it (read-only cookies), so `withActingRetry` could only retry without
+the header, repeating the 404 + unscoped read on every render. Now
+`getActingCustomerState()` (`lib/data/acting-customer.ts`) reports `staleId`
+when the backend CONFIRMED the id unknown (v1 404 on GET /me with the header,
+or an empty GraphQL search; a 403 keeps the cookie). The `(main)` layout passes
+it to `ActingCustomerProvider`, which never presents that customer as selected
+(not even for one frame) and clears the cookie in the browser, only if it still
+holds that id. The render in flight already served the agent's own scope, so no
+refresh is needed (and none can loop). Rejected: middleware (needs a backend
+GET /me on every navigation) and a route handler / server action (a queue hop
+to delete a cookie the client owns).
+
+## Prices-hidden logins
+
+Server-rendered props are part of the HTML / RSC payload, so hiding prices on
+the client (`useCanSeePrices`) is not enough. REST v1 masks every amount for a
+login with `features.prices === false` (orders list / detail incl.
+`configurations[].price`, dealer discount and drawing amounts; cart lines and
+drawings; offer `totalNet` and drawing). The legacy GraphQL path (legacy-only
+sessions, a v1 session that needs a refresh in a render) knows nothing of the
+flag. `lib/util/strip-prices.ts` is the transport-agnostic backstop, applied in
+the account server pages and `/api/account/orders` before props reach a client
+component (`sessionCanSeePrices()` from `lib/data/account-page.ts`, the same
+predicate as `useCanSeePrices`). A no-op on already-masked v1 data. Not covered:
+the configurator (a prices-hidden v1 login deliberately uses GraphQL there and
+prices on the client) and the global CartProvider cart actions.

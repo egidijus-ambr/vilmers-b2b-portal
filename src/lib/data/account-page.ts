@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { getSessionCustomer } from "./session-customer"
 import { ExtendedStoreCustomer } from "@lib/types/customer"
 import { actingCustomerIdForV1 } from "./v1-acting"
+import { customerCanSeePrices } from "@lib/util/strip-prices"
 
 /**
  * Auth gate for the account sub-pages (server components).
@@ -39,4 +40,15 @@ export async function getAccountScopeKey(
   customer: ExtendedStoreCustomer
 ): Promise<string> {
   return `${customer.id}:${(await actingCustomerIdForV1()) ?? ""}`
+}
+
+/**
+ * Whether the logged-in login may see amounts (only an explicit
+ * `is_prices_enabled === false` hides them; the same predicate as the
+ * client's useCanSeePrices). Account pages call this to strip amounts
+ * (`@lib/util/strip-prices`) BEFORE passing props to client components,
+ * because server-rendered props are part of the HTML / RSC payload.
+ */
+export async function sessionCanSeePrices(): Promise<boolean> {
+  return customerCanSeePrices(await getSessionCustomer())
 }

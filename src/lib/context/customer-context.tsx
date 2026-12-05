@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext } from "react"
 import { ExtendedStoreCustomer } from "@lib/types/customer"
+import { customerCanSeePrices } from "@lib/util/strip-prices"
 
 type CustomerContextType = {
   customer: ExtendedStoreCustomer | null
@@ -42,5 +43,5 @@ export function useCustomer() {
  */
 export function useCanSeePrices(): boolean {
   const context = useContext(CustomerContext)
-  return context?.customer?.customer_account?.is_prices_enabled ?? true
+  return customerCanSeePrices(context?.customer)
 }
