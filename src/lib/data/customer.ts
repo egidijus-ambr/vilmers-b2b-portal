@@ -25,8 +25,6 @@ import { getAnonymousProductTagIds } from "./anonymous-product-tags"
 import { getActingCustomer } from "./acting-customer"
 import { getShowAllProductsActive } from "./show-all-products"
 import { getSessionCustomer } from "./session-customer"
-import { getPageByCode } from "./pages"
-import { Page } from "@lib/furnisystems-sdk"
 import { normalizeLanguage } from "@lib/i18n/config"
 import { v1SessionClient } from "@lib/v1-session/instance"
 import {
@@ -72,15 +70,6 @@ export const retrieveCustomer =
       return null
     }
   }
-
-/**
- * Server action wrapper around `getPageByCode` for the "login" CMS page,
- * so client components (e.g. the account layout) can fetch it without
- * importing the server-only `pages.ts` helpers directly.
- */
-export const getLoginPage = async (language?: string): Promise<Page | null> => {
-  return getPageByCode("login", language)
-}
 
 export const updateCustomer = async (body: HttpTypes.StoreUpdateCustomer) => {
   // const headers = {

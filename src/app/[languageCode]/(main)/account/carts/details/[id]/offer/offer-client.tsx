@@ -157,6 +157,15 @@ function CartOfferContent({ initialData }: { initialData: CartOfferData | null }
   const languageCode = params?.languageCode as string
   const printMode = searchParams.get("print") === "1"
 
+  // "Today" on the offer is the viewer's local date. It exists only in the
+  // browser: reading the clock during render would format the server's date /
+  // zone and mismatch on hydration (an empty date on the server render, the
+  // real one right after mount; the PDF is rasterised long after).
+  const [today, setToday] = useState<Date | null>(null)
+  useEffect(() => {
+    setToday(new Date())
+  }, [])
+
   // Headless/print mode: hide the site chrome on screen too.
   useEffect(() => {
     if (!printMode) return
@@ -595,11 +604,13 @@ function CartOfferContent({ initialData }: { initialData: CartOfferData | null }
     // 2026"); force en-GB so English renders day-first ("8 July 2026"),
     // matching the target format. Other languages format correctly as-is.
     const dateLocale = languageCode === "en" ? "en-GB" : languageCode
-    const offerDate = new Date().toLocaleDateString(dateLocale, {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    })
+    const offerDate = today
+      ? today.toLocaleDateString(dateLocale, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      : ""
 
     // Split the overview table across multiple `.offer-page` sections so no
     // single page carries more than 5 rows. Each page repeats the header
