@@ -1,6 +1,5 @@
 import { useMemo } from "react"
-import { useCustomer } from "@lib/context/customer-context"
-import { useActingCustomer } from "@lib/context/acting-customer-context"
+import { useEffectiveCustomer } from "@lib/context/effective-customer"
 import { orderPaletteIds } from "@lib/fabric-palettes/palette-order"
 import type { FabricGroupWithPrice } from "./types"
 
@@ -8,16 +7,16 @@ import type { FabricGroupWithPrice } from "./types"
  * Resolve customer palette IDs from customer + customer group, deduplicated.
  */
 export function useCustomerPaletteIds(): number[] {
-  const { customer } = useCustomer()
-  const { actingCustomer } = useActingCustomer()
-  // Agents impersonating a customer must read palettes from the acting
-  // customer, not their own JWT identity.
-  const source = (actingCustomer ?? customer) as
-    | {
-        fabric_palettes?: { id: string | number }[]
-        customer_group?: { fabric_palettes?: { id: string | number }[] }
-      }
-    | null
+  // The customer in scope (the acting customer for an agent / admin that
+  // selected one, else the login): never the agent's own palettes while
+  // acting. Empty while the picked row is still being hydrated; callers that
+  // report "no palette" must also check isHydrating.
+  const { customer: source } = useEffectiveCustomer() as unknown as {
+    customer: {
+      fabric_palettes?: { id: string | number }[]
+      customer_group?: { fabric_palettes?: { id: string | number }[] }
+    } | null
+  }
   return useMemo(() => {
     // Priority order (direct id ASC, then group id ASC) must match the backend.
     return orderPaletteIds(

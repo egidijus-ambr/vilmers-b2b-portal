@@ -17,7 +17,10 @@ import {
   readActingCustomerCookie,
 } from "@lib/util/acting-customer-cookie"
 import type { SearchCustomerResult } from "@lib/furnisystems-sdk/modules/customer/types"
-import { getActingCustomerForSelector } from "@lib/data/customer-search"
+import {
+  isSlimActingRow,
+  shouldAdoptServerActing,
+} from "@lib/util/effective-customer"
 
 type ActingCustomer =
   | SearchCustomerResult
@@ -40,7 +43,39 @@ type ActingCustomerContextValue = {
   resyncActingCustomer: () => Promise<number | null | undefined>
   isAgentOrAdmin: boolean
   isImpersonatedByManager: boolean
+  /**
+   * true while the picked customer is still the slim selector row (its
+   * palettes, price lists, components and discount are not loaded yet).
+   * Consumers must show a loading state, never "no palette".
+   */
+  actingHydrating: boolean
 }
+
+type ActingFetchResult =
+  | { ok: true; customer: ActingCustomer }
+  | { ok: false }
+
+/**
+ * The hydrated acting customer from GET /api/acting-customer. A plain fetch,
+ * NOT a server action: actions share Next's router action queue, where the
+ * router.push / router.refresh of a pick discards them (the row then stayed
+ * slim and the configurator claimed the customer had no palette).
+ */
+async function fetchActingCustomer(): Promise<ActingFetchResult> {
+  try {
+    const res = await fetch("/api/acting-customer", {
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+    if (!res.ok) return { ok: false }
+    const body = (await res.json()) as { customer?: ActingCustomer }
+    return { ok: true, customer: body.customer ?? null }
+  } catch {
+    return { ok: false }
+  }
+}
+
+const HYDRATION_RETRY_MS = [0, 1500, 4000, 10000]
 
 const ActingCustomerContext =
   createContext<ActingCustomerContextValue | null>(null)
@@ -99,6 +134,23 @@ export function ActingCustomerProvider({
     )
   }, [staleActingId])
 
+  // The layout re-resolves the acting customer on the server after every
+  // router.refresh (setActingCustomer always triggers one). When it is the
+  // customer we are showing as a slim row, take the hydrated one: this path
+  // needs no extra request and cannot be lost. A prop for another customer
+  // never wins (a newer pick must not be overwritten by a stale prop).
+  useEffect(() => {
+    if (!isAgentOrAdmin) return
+    setActing((prev) =>
+      shouldAdoptServerActing(
+        prev as { id: number | string; slim?: boolean } | null,
+        initialActingCustomer as { id: number | string; slim?: boolean } | null
+      )
+        ? initialActingCustomer
+        : prev
+    )
+  }, [initialActingCustomer, isAgentOrAdmin])
+
   // Picked customer whose slim selector row still has to be hydrated, and the
   // path we must land on first (null = no navigation pending).
   const [pendingHydration, setPendingHydration] = useState<{
@@ -109,32 +161,50 @@ export function ActingCustomerProvider({
   useEffect(() => {
     if (!pendingHydration) return
     const { id: pickedId, awaitPath } = pendingHydration
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const run = () => {
-      setPendingHydration(null)
+    let cancelled = false
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const attempt = (i: number) => {
+      if (cancelled) return
       // On REST v1 the selector row is slim (no files, palettes, tags, price
-      // lists), so read the full acting customer back from the server (same
-      // resolver as the layout). Only applied while the same customer is
-      // still selected.
-      getActingCustomerForSelector()
-        .then((res) => {
-          if (!res.ok || !res.customer || String(res.customer.id) !== pickedId) return
+      // lists, discount), so read the full acting customer back from the
+      // server (same resolver as the layout). Only applied while the same
+      // customer is still selected; retried on failure, because a customer
+      // left slim looks like "no palette / no price list".
+      void fetchActingCustomer().then((res) => {
+        if (cancelled) return
+        if (res.ok && res.customer && String(res.customer.id) === pickedId) {
           setActing((prev) =>
-            prev && String(prev.id) === pickedId ? (res.customer as ActingCustomer) : prev
+            prev && String(prev.id) === pickedId && isSlimActingRow(prev as { slim?: boolean })
+              ? res.customer
+              : prev
           )
-        })
-        .catch(() => undefined)
+          setPendingHydration((p) => (p && p.id === pickedId ? null : p))
+          return
+        }
+        // Another customer is selected now, or none: nothing to hydrate.
+        if (res.ok) {
+          setPendingHydration((p) => (p && p.id === pickedId ? null : p))
+          return
+        }
+        if (i + 1 < HYDRATION_RETRY_MS.length) {
+          timers.push(setTimeout(() => attempt(i + 1), HYDRATION_RETRY_MS[i + 1]))
+        }
+      })
     }
+    // Wait for a pending navigation to commit (the layout's refreshed prop
+    // usually lands first and makes this a no-op); fall back so a redirected
+    // or never-landing push cannot leave the row slim forever.
     if (awaitPath && pathname !== awaitPath) {
-      // Wait for the navigation to commit; fall back so a redirected or
-      // never-landing push cannot leave the row slim forever.
-      timer = setTimeout(run, 4000)
+      timers.push(setTimeout(() => attempt(0), 1500))
     } else {
-      run()
+      attempt(0)
     }
     return () => {
-      if (timer) clearTimeout(timer)
+      cancelled = true
+      timers.forEach(clearTimeout)
     }
+    // pathname is deliberately not a dependency of the retry loop: only the
+    // pick (pendingHydration) and the landing commit restart it.
   }, [pendingHydration, pathname])
 
   const setActingCustomer = useCallback(
@@ -178,22 +248,35 @@ export function ActingCustomerProvider({
 
   const resyncActingCustomer = useCallback(async () => {
     if (!isAgentOrAdmin) return undefined
-    const res = await getActingCustomerForSelector()
+    const res = await fetchActingCustomer()
     if (!res.ok) return undefined
     setActing((prev) => {
       // Keep the current object when the id is unchanged (no needless re-renders).
-      if (prev && res.customer && String(prev.id) === String(res.customer.id)) return prev
+      // A slim selector row is replaced by the hydrated one, though.
+      if (
+        prev &&
+        res.customer &&
+        String(prev.id) === String(res.customer.id) &&
+        !isSlimActingRow(prev as { slim?: boolean })
+      )
+        return prev
       return res.customer as ActingCustomer
     })
     return res.customer ? Number(res.customer.id) : null
   }, [isAgentOrAdmin])
 
+  const exposedActing: ActingCustomer = isAgentOrAdmin
+    ? actingIsStale
+      ? null
+      : acting
+    : (customer as ActingCustomer)
+
   const value: ActingCustomerContextValue = {
-    actingCustomer: isAgentOrAdmin
-      ? actingIsStale
-        ? null
-        : acting
-      : (customer as ActingCustomer),
+    actingCustomer: exposedActing,
+    actingHydrating:
+      isAgentOrAdmin &&
+      exposedActing != null &&
+      isSlimActingRow(exposedActing as { slim?: boolean }),
     setActingCustomer,
     clearActingCustomer,
     resyncActingCustomer,

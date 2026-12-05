@@ -5,7 +5,7 @@ import { X, ChevronDown } from "lucide-react"
 import { toast } from "@medusajs/ui"
 import { useTranslations } from "@lib/i18n"
 import { useRequiredCatalogBuilder } from "@lib/context/catalog-builder-context"
-import { useCustomer } from "@lib/context/customer-context"
+import { useEffectiveCustomer } from "@lib/context/effective-customer"
 import { getCustomerMarket } from "@lib/util/customer-market"
 import { sdk } from "@lib/config"
 import {
@@ -38,7 +38,8 @@ export default function FloatingCatalogBar() {
     nameById,
   } = useRequiredCatalogBuilder()
 
-  const { customer } = useCustomer()
+  // Market of the customer in scope (the acting customer for an agent).
+  const { customer } = useEffectiveCustomer()
   const customerMarket = getCustomerMarket(customer)
 
   const [selectedMode, setSelectedMode] = useState<"merge" | "split">("merge")

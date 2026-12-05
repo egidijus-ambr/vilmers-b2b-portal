@@ -8,7 +8,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import PdfCatalogueButton from "@modules/categories/components/pdf-catalogue-button"
 import SelectionCheckbox from "@modules/categories/components/catalog-builder/selection-checkbox"
 import { useCatalogBuilder } from "@lib/context/catalog-builder-context"
-import { useCustomer } from "@lib/context/customer-context"
+import { useEffectiveCustomer } from "@lib/context/effective-customer"
 import { useGoToConfigurator } from "@lib/context/go-to-configurator-context"
 import { getCustomerMarket } from "@lib/util/customer-market"
 import { features } from "@lib/features"
@@ -139,7 +139,8 @@ export default function B2BProductCard({
   const inSelectionMode = !!catalogBuilder?.selectionMode
   const hasCatalogues =
     (catalogBuilder?.catalogueMap[container.id] ?? []).length > 0
-  const { customer } = useCustomer()
+  // Market of the customer in scope (the acting customer for an agent).
+  const { customer } = useEffectiveCustomer()
   const customerMarket = getCustomerMarket(customer)
   const catalogues = catalogBuilder?.catalogueMap[container.id] ?? []
   const marketCodes = Array.from(new Set(catalogues.map((c) => c.market)))

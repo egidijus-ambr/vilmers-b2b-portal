@@ -527,9 +527,22 @@ export type SearchCustomerResult = {
   group_price_listId?: string | null
   role: string | null
   delivery_terms?: string | null
+  /**
+   * The customer's dealer discount (percent). Only on a hydrated row
+   * (GET /me + X-Acting-Customer-Id); the selector rows never carry another
+   * customer's commercial terms.
+   */
+  b2b_customer_discount?: number | null
   tags?: CustomerTag[]
   fabric_palettes?: Customer["fabric_palettes"]
   files?: CustomerFile[]
   customer_group?: Customer["customer_group"]
   additional_components?: Customer["additional_components"]
+  /**
+   * true on a REST v1 selector row (GET /me/managed-customers): identity and
+   * group badge only, NO palettes / price lists / tags / components /
+   * discount. Such a row must never be read as "this customer has none":
+   * the acting context hydrates it (src/lib/util/effective-customer.ts).
+   */
+  slim?: boolean
 }

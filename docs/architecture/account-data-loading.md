@@ -115,8 +115,9 @@ Deliberately left:
   critical path of any account page** (pages do not wait on it), but a stuck
   action there still stalls later actions in the queue. Candidate follow-up:
   server-provide the initial cart and keep actions for mutations only.
-* `ActingCustomerProvider` hydration and `getClaimsLink` (click-time action:
-  a user-initiated one-shot, followed by a full navigation) stay actions.
+* `getClaimsLink` (click-time action: a user-initiated one-shot, followed by a
+  full navigation) stays an action. `ActingCustomerProvider` hydration is NOT an
+  action any more (see "Effective customer").
 * Dead code kept: `retrieveCustomer` in `lib/data/customer.ts` (still used by
   `getSessionCustomer`). `getLoginPage` was removed.
 
@@ -161,3 +162,35 @@ component (`sessionCanSeePrices()` from `lib/data/account-page.ts`, the same
 predicate as `useCanSeePrices`). A no-op on already-masked v1 data. Not covered:
 the configurator (a prices-hidden v1 login deliberately uses GraphQL there and
 prices on the client) and the global CartProvider cart actions.
+
+## Effective customer (acting scope)
+
+Rule, one definition for server and client: customer-scoped data (fabric
+palettes, price lists, additional components / market, tags, dealer discount,
+delivery terms) belongs to the **effective customer**: the selected customer
+for an agent / admin, else the session customer. Never the agent's own while
+acting.
+
+* Server: `actingCustomerIdForV1()` (`lib/data/v1-acting.ts`) is the id every
+  v1 data function sends as `X-Acting-Customer-Id`; `getActingCustomerState()`
+  (request-memoised) is the hydrated customer. The backend replaces the caller
+  by the validated target for every `/me`, catalogue and cart read
+  (`resolveActingCustomer` + `actorFromV2Principal`); an unmanaged target is a
+  404, and the portal's `withActingRetry` falls back to the agent's own scope
+  only for that 404 / `ACTING_NOT_ALLOWED`.
+* Client: `useEffectiveCustomer()` (`lib/context/effective-customer.ts`, pure
+  rule in `lib/util/effective-customer.ts`). Migrated: configurator palette ids
+  and "no palette" warning, dealer discount (7 call sites), customer market (3
+  catalogue surfaces). `useCustomer()` stays for what is login-scoped on
+  purpose: `customer_account.is_prices_enabled`, `is_configurator_enabled`,
+  `is_claims_enabled`, profile / e-mail, managers, the agent role.
+* The selector row is **slim** (v1 `/me/managed-customers` carries identity
+  only). It is marked `slim: true`; `actingHydrating` / `isHydrating` is true
+  until the full row (GET /me + header) replaces it, and consumers show a
+  loading state instead of "no palette". The full row arrives by two paths:
+  the layout's refreshed `initialActingCustomer` (adopted when it is the same
+  customer, `shouldAdoptServerActing`) and a retried `GET /api/acting-customer`
+  route handler. Hydration used to be a server action, which Next's action
+  queue discards when the pick's `router.push` / `router.refresh` runs.
+* Verified by `pnpm verify:acting-scope` (portal) and
+  `test/integration/api/v1/actingScope.integration.test.ts` (backend).

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react"
 import { useTranslations } from "@lib/i18n"
 import { useCatalogBuilder } from "@lib/context/catalog-builder-context"
-import { useCustomer } from "@lib/context/customer-context"
+import { useEffectiveCustomer } from "@lib/context/effective-customer"
 import { getCustomerMarket } from "@lib/util/customer-market"
 import { CatalogueFile } from "@lib/furnisystems-sdk/modules/product-catalogues/types"
 import { CatalogDownloadIcon } from "@modules/common/icons/catalog-download"
@@ -29,7 +29,8 @@ export default function PdfCatalogueButton({
   const { t: tc } = useTranslations("common")
   const context = useCatalogBuilder()
   const catalogueMap = context?.catalogueMap ?? {}
-  const { customer } = useCustomer()
+  // Market of the customer in scope (the acting customer for an agent).
+  const { customer } = useEffectiveCustomer()
   const customerMarket = getCustomerMarket(customer)
 
   const [dropdownOpen, setDropdownOpen] = useState(false)

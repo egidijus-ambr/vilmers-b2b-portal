@@ -120,9 +120,9 @@ function CartOfferContent({ initialData }: { initialData: CartOfferData | null }
     text: string
   } | null>(null)
 
-  // Dealer discount of the acting customer (impersonated customer under
-  // agent impersonation: the session customer is the acting one, same as
-  // cart-summary). Applied only to backend prices, never to manual overrides.
+  // Dealer discount of the customer in scope (the acting customer for an
+  // agent / admin, else the login; same as cart-summary). Applied only to
+  // backend prices, never to manual overrides.
   const { discountPct } = useCustomerDiscount()
 
   const effectiveTotalNet = (item: OfferItem, globalIdx: number) => {

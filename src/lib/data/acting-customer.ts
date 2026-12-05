@@ -1,5 +1,6 @@
 import "server-only"
 
+import { cache } from "react"
 import { cookies } from "next/headers"
 import { sdk } from "@lib/config"
 import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
@@ -82,7 +83,19 @@ export async function getActingCustomer(): Promise<any | null> {
  * layout hands `staleId` to ActingCustomerProvider, which clears it in the
  * browser (docs/architecture/account-data-loading.md, "Stale acting cookie").
  */
-export async function getActingCustomerState(): Promise<{
+export const getActingCustomerState = cache(resolveActingCustomerState)
+
+/**
+ * SERVER half of the effective-customer rule (client half:
+ * lib/util/effective-customer.ts / lib/context/effective-customer.ts). Every
+ * server read that is customer-scoped resolves it from the same two inputs:
+ * the session customer's backend role and the acting cookie
+ *   - the id to SEND as X-Acting-Customer-Id: actingCustomerIdForV1()
+ *     (lib/data/v1-acting.ts, used by every v1 data function);
+ *   - the hydrated customer for rendering / GraphQL: this function, memoised
+ *     per request so the layout and the data functions share one /me call.
+ */
+async function resolveActingCustomerState(): Promise<{
   customer: any | null
   staleId: number | null
 }> {

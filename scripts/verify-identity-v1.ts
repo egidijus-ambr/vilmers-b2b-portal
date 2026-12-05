@@ -203,7 +203,11 @@ async function main() {
       fabricPalettes: me.fabricPalettes, files: me.files, additionalComponents: me.additionalComponents,
     },
   })
-  assert("managed row + detail == GET /me acting hydration", eq(detailed, a))
+  // The list endpoint never serves another customer's discount: unknown
+  // (key absent), not "none"; the acting customer's GET /me carries it.
+  const { b2b_customer_discount: _discount, ...aWithoutDiscount } = a
+  assert("managed row + detail == GET /me acting hydration (minus the discount)", eq(detailed, aWithoutDiscount))
+  assert("the selector row is marked slim, the hydrations are not", m.slim === true && a.slim === undefined && detailed.slim === undefined)
   assert("managed row without detail -> slim row", eq(mapV1ManagedCustomerDetailed({ id: 5, name: "N", surname: null, email: "e", accountCode: "C5", companyName: "Co", customerGroupName: "G", role: "customer" }), m))
 
   console.log("Adapter: orders")

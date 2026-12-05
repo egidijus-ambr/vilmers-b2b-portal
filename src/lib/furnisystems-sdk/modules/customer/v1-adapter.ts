@@ -480,6 +480,7 @@ export function mapV1MeToActingCustomer(me: V1Me): SearchCustomerResult {
     group_price_listId: (me.customerGroup?.priceListId ?? null) as unknown as string | null,
     role: me.role ?? null,
     delivery_terms: me.deliveryTerms ?? null,
+    b2b_customer_discount: me.discount ?? null,
     tags: arr(me.tags).map((t) => ({ id: t.id, tag_profiles: tagProfiles(t.profiles) })),
     fabric_palettes: arr(me.fabricPalettes).map(idRef),
     files: mapFiles(me.files),
@@ -513,6 +514,7 @@ export function mapV1ManagedCustomer(c: V1ManagedCustomer): SearchCustomerResult
     group_price_listId: null,
     role: c.role ?? null,
     customer_group: c.customerGroupName != null ? { name: c.customerGroupName } : undefined,
+    slim: true,
   }
 }
 
@@ -526,7 +528,9 @@ export function mapV1ManagedCustomerDetailed(
 ): SearchCustomerResult {
   const d = c.detail
   if (!d) return mapV1ManagedCustomer(c)
-  return mapV1MeToActingCustomer({
+  // The detail carries no discount (never another customer's commercial
+  // terms on the list endpoint): leave it unknown (undefined), not "none".
+  const { b2b_customer_discount: _unknown, ...hydrated } = mapV1MeToActingCustomer({
     id: c.id,
     name: c.name ?? null,
     surname: c.surname ?? null,
@@ -548,6 +552,7 @@ export function mapV1ManagedCustomerDetailed(
     managers: null,
     additionalComponents: d.additionalComponents,
   })
+  return hydrated
 }
 
 // ---- orders ----

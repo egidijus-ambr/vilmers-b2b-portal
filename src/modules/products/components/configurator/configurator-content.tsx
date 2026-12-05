@@ -23,6 +23,7 @@ import {
   getPrimaryPriceListId,
 } from "@configurator/lib/pricelist"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
+import { useEffectiveCustomer } from "@lib/context/effective-customer"
 import { CartBusyError, useCart } from "@lib/context/cart-context"
 import { useCustomerPaletteIds } from "@configurator/lib/palette-utils"
 import { hasUnjoinedConnectableModules } from "@configurator/lib/sofa-connectivity"
@@ -71,7 +72,11 @@ const ConfiguratorContent = ({
   embedded = false,
 }: ConfiguratorContentProps) => {
   const isDebug = useDebugMode()
-  const { actingCustomer: customer, actingCustomer, isImpersonatedByManager } = useActingCustomer() as { actingCustomer: any; isImpersonatedByManager: boolean }
+  const { actingCustomer, isImpersonatedByManager } = useActingCustomer()
+  // The customer in scope (acting customer for an agent / admin, else the
+  // login): its price list, palettes, components and tags drive the page.
+  const { customer: effectiveCustomer, isHydrating: customerHydrating } = useEffectiveCustomer()
+  const customer = effectiveCustomer as any
   const { addItem, items } = useCart()
   const paletteIds = useCustomerPaletteIds()
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null)
@@ -91,7 +96,7 @@ const ConfiguratorContent = ({
   // Load data on-demand when modal opens.
   // Pass customer.additional_components so mandatory picks are pre-seeded into
   // state before useDynamicGroups runs its default-selection logic.
-  const priceListId = useConfiguratorData(productContainerId, actingCustomerKey, languageCode, isOpen, customer?.additional_components)
+  const priceListId = useConfiguratorData(productContainerId, actingCustomerKey, languageCode, isOpen && !customerHydrating, customer?.additional_components)
 
   // "Is this component priced for the customer" matches any of the
   // customer's lists (direct + group). With no assigned list the server fell
@@ -659,7 +664,7 @@ const ConfiguratorContent = ({
               <p className="text-sm text-gray-500">
                 {t("sofa-modules-intro")}
               </p>
-              {paletteIds.length === 0 && (
+              {paletteIds.length === 0 && !customerHydrating && (
                 <div className="bg-amber-50 border border-amber-200 rounded-md p-3">
                   <p className="text-sm text-amber-700">
                     {t("no-fabric-palette-warning")}
