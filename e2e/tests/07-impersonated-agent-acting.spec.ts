@@ -29,7 +29,7 @@ async function serverPaletteIdsOf(page: Page): Promise<string> {
 }
 
 test.describe("scenario 10: staff impersonating an agent", () => {
-  test("picks a managed customer: its palettes immediately and after a reload", async ({ page }) => {
+  test("picks a managed customer: its palettes immediately, a second pick, and after a reload", async ({ page }) => {
     const f = fixture()
     await impersonate(page, f.customers.agent)
     await page.goto("/en/account/profile")
@@ -43,11 +43,22 @@ test.describe("scenario 10: staff impersonating an agent", () => {
     await expect(page.getByTestId("no-fabric-palette-warning")).toHaveCount(0)
     await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-A")
 
-    // After a full reload: still selected, still A's scope.
+    // A second pick in the SAME client session (no reload since the first,
+    // which redirected inside its server action): the picker is usable
+    // again and B is served.
+    await page.getByTestId("customer-selector").click()
+    await expect(page.locator(`[data-testid="customer-option"][data-customer-id="${f.customers.b}"]`)).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await pickCustomer(page, f.customers.b)
+    await clientNavigate(page, `${configuratorUrl()}?debug=true`)
+    expect(await serverPaletteIdsOf(page)).toContain(`Palette IDs: ${f.palettes.p3}`)
+    await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-B")
+
+    // After a full reload: still selected, still B's scope.
     await page.reload()
-    expect(await serverPaletteIdsOf(page)).toContain(`Palette IDs: ${f.palettes.p1}, ${f.palettes.p2}`)
+    expect(await serverPaletteIdsOf(page)).toContain(`Palette IDs: ${f.palettes.p3}`)
     await expect(page.getByTestId("no-fabric-palette-warning")).toHaveCount(0)
-    await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-A")
+    await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-B")
   })
 
   test("cannot act for a customer outside the agent's managed set (forged cookie)", async ({ page, context }) => {

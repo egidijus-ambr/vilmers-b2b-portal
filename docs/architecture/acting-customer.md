@@ -10,7 +10,10 @@ backend branch `fix/acting-impersonated-agent`). The owner decided D8: **lifted*
 `canActForCustomers(principal)` is the session gate: a portal session whose
 customer role is manager / agent / admin and which is not a sub-account
 login. Staff impersonation of such a customer passes, because the principal
-IS the impersonated customer. `canActAsCustomer(principal, id)` adds the
+IS the impersonated customer, but only when the impersonating staff role
+may impersonate that customer directly (`mayImpersonate`: ADMIN). This is
+re-checked on every request, so a customer promoted to agent during an
+ACCOUNT_MANAGER's impersonation cannot start acting. `canActAsCustomer(principal, id)` adds the
 target check: the managed set (`CustomerToManager`), or any live B2B customer
 for a portal admin.
 
