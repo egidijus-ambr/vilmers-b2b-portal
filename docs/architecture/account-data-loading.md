@@ -1,0 +1,111 @@
+# Account area data loading
+
+Status: implemented on `refactor/account-data-loading` (base `origin/main` ddcacfa3).
+
+## Problem
+
+Every `account/` page read its data through a **server action called from a
+client `useEffect`**. Server actions are serialised in Next 15's router action
+queue and are designed for mutations. Two consequences:
+
+1. Any router navigation or `router.refresh()` issued while a read action is
+   pending **discards it**, and the awaiting promise never settles, so the
+   `loading` state never clears (spinner forever).
+2. Effects with churning dependencies (`customer`, `t`, `router`, the acting
+   customer) fire the read 2-3 times.
+
+Observed: after checkout the full load of `/account/orders/details/<id>?placed=1`
+ran the account layout's two actions, then the page's `retrieveOrder` (2-3x),
+then a router `_rsc` GET triggered by the `?placed=1` strip; the action was
+discarded. Replacing `router.replace` with `history.replaceState` did not help
+(Next patches `history.replaceState` and still syncs the router; the global
+`CartProvider`'s mount-time `getActiveCartAction` is also queued on every page).
+
+## Findings (before)
+
+| Where | What |
+|---|---|
+| `account/layout.tsx` (client) | `retrieveCustomer` + `getLoginPage` actions in an effect, full-page spinner, a **second** `CustomerProvider` (the `(main)` layout already provides the same customer from `getSessionCustomer()`). The error/retry branch was dead (`retrieveCustomer` swallows all errors). |
+| `account/page.tsx`, `Overview` | customer from context; `getPricelistExportEnabled` action in an effect. |
+| `orders/page.tsx` | `router.push` **during render** for a guest. `OrdersTable` read `listOrdersWithPagination` in effects (also inside Overview). |
+| `orders/details/[id]/page.tsx` | `retrieveOrder` action in effect, deps `[customer, router, orderId, languageCode, t]`; URL strip via router/history. |
+| `carts/page.tsx`, `CartsTable` | `listCarts` action in effect, re-read after every mutation. |
+| `carts/details/[id]/page.tsx` | `getCartDetail` action in effect. |
+| `carts/details/[id]/offer/page.tsx` | `getCartOffer` action in effect (847-line client page). |
+| `fabric-palettes/page.tsx` | `getFabricPalettes` + `getFabricCalloutSettings` in effects; refetch keyed on `actingCustomerId`. |
+| `profile/page.tsx` | `listRegions` action in effect. |
+| `product-photos/*` | client Apollo SDK (`sdk.productPhotos`), **not** server actions. |
+
+Identity flow (unchanged): the data functions (`lib/data/*`) resolve the v1
+session / legacy `_furni_jwt` and the acting customer (`acting_customer`
+cookie, sent as `X-Acting-Customer-Id` only for agent/admin, `v1-acting.ts`)
+from request cookies. They work identically when called from a Server
+Component or a Route Handler. Cookie *writes* they attempt (stale acting
+cookie drop, session cleanup) are best-effort and already swallowed in a
+render (`withActingRetry`, `dropActingIfConfirmedStale`), so the
+retry-without-acting-header behaviour is preserved on the server.
+
+`router.refresh()` callers: `acting-customer-context.tsx` (after the acting
+cookie changes), `cart-context.tsx` (cart drift resync, after cart changes),
+`show-all-products-toggle`. With server-rendered reads they now refresh the
+account pages too, which replaces the old `actingCustomerId` effect dependency.
+
+## Chosen pattern
+
+* **Reads on the server.** `page.tsx` is an async Server Component: awaits
+  `params`/`searchParams`, gates with `requireAccountCustomer()`
+  (`lib/data/account-page.ts`; request-memoised `getSessionCustomer()`,
+  `redirect('/<lang>/account')` for a guest, replacing render-time
+  `router.push`), fetches through the existing `lib/data` functions (called as
+  plain async functions), `notFound()` when missing.
+* **Spinner = `loading.tsx` / Suspense**, not client state. Details routes get a
+  `loading.tsx`; `account/loading.tsx` covers the rest.
+* **Colocated `not-found.tsx`** (client, translated) keeps the old "order/cart
+  not found" box with a back link instead of a generic 404.
+* **Client components only for interaction**, receiving data as props
+  (`*-view.tsx`). Translation stays in client views: the server `t` does not
+  apply the per-brand i18n overrides (`I18nOverridesProvider`), so we did not
+  introduce server i18n in this pass.
+* **Mutations stay server actions**, followed by `router.refresh()` (carts
+  table, offer e-mail, etc.); never a read action after a mutation.
+* **Account layout** is a Server Component; the duplicate `CustomerProvider` is
+  gone (the `(main)` one is used). `getPageByCode("login")` is only fetched
+  for a guest.
+* **Unavoidable client reads** (orders paging/search): plain `GET
+  /api/account/orders` (Route Handler) with `AbortController`; the first page
+  is server-rendered. Never a server action. The table adopts new server props
+  after `router.refresh()` (acting-customer switch) by resetting its state when
+  the `initialData` identity changes.
+
+### Post-checkout banner (`?placed=1`)
+
+`searchParams.placed` is read on the server and passed as `initialPlaced`; the
+dismissal is local state. **The param is left in the URL.** Any URL rewrite
+goes through Next's router bookkeeping (`history.replaceState` is patched and
+re-syncs `useSearchParams`, and the `_rsc` re-fetch in the trace followed it),
+and with reads now server-side there is nothing to gain from stripping.
+Trade-off: reloading the page shows the banner again. If that is unwanted, add a
+`<StripPlacedParam/>` client effect that calls `history.replaceState` in
+`requestIdleCallback` after the page has painted, never during load.
+
+## Migration list
+
+Migrated: account layout, account overview (+ `OrdersTable`), orders list,
+order details, carts list (+ `CartsTable`), cart details, cart offer
+(server fetch; interactive PDF/price-override UI stays a client component),
+fabric palettes, profile.
+
+Deliberately left:
+
+* `product-photos/*`: reads via the client Apollo SDK against the backend, not
+  server actions, so they are not subject to the action queue. Own provider
+  with shared state across two routes; separate change.
+* `CartProvider` (`getActiveCartAction` on mount, global): mutation-adjacent
+  client state shared by header/cart/configurator; it is **no longer on the
+  critical path of any account page** (pages do not wait on it), but a stuck
+  action there still stalls later actions in the queue. Candidate follow-up:
+  server-provide the initial cart and keep actions for mutations only.
+* `ActingCustomerProvider` hydration and `getClaimsLink` (click-time action:
+  a user-initiated one-shot, followed by a full navigation) stay actions.
+* Dead code kept: `getLoginPage` / `retrieveCustomer` in `lib/data/customer.ts`
+  (`retrieveCustomer` is still used by `getSessionCustomer`).
