@@ -1,13 +1,12 @@
 "use client"
 
-import React, { useEffect, useState, useCallback } from "react"
+import React, { useState, useTransition } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Heading } from "@medusajs/ui"
 import { useTranslations } from "@lib/i18n"
-import { useCustomer } from "@lib/context/customer-context"
 import { useCart } from "@lib/context/cart-context"
 import { CartSummary } from "@lib/furnisystems-sdk/modules/cart/types"
-import { listCarts, renameCartAction, deleteCartAction } from "@lib/data/carts"
+import { renameCartAction, deleteCartAction } from "@lib/data/carts"
 import {
   TableHeader,
   TableHeaderCell,
@@ -17,12 +16,13 @@ import SearchInput from "@modules/common/components/search-input"
 import Button from "@modules/common/components/button"
 
 type CartsTableProps = {
+  /** Carts of the customer in scope, read on the server by the page. */
+  carts: CartSummary[]
   /** When true, hides the internal "Carts" h2 title (PageHeader already shows it). */
   hideTitle?: boolean
 }
 
-const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
-  const { customer } = useCustomer()
+const CartsTable = ({ carts, hideTitle = false }: CartsTableProps) => {
   const { t } = useTranslations("account")
   const router = useRouter()
   const params = useParams()
@@ -30,8 +30,10 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
 
   const { cart: activeCart, saveActiveCart, switchActiveCart } = useCart()
 
-  const [carts, setCarts] = useState<CartSummary[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Reads happen on the server (the page); after a cart mutation the route
+  // is refreshed so the server component re-reads the list. `loading` is the
+  // pending refresh (stale rows stay visible underneath the spinner swap).
+  const [loading, startRefresh] = useTransition()
   const [actionError, setActionError] = useState<string | null>(null)
 
   // Rename dialog state
@@ -47,26 +49,10 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
 
   const [pending, setPending] = useState(false)
 
-  const fetchCarts = useCallback(async () => {
-    setLoading(true)
-    try {
-      const result = await listCarts()
-      setCarts(result)
-    } catch (error) {
-      console.error("Error loading carts:", error)
-      setCarts([])
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!customer) return
-    fetchCarts()
-  }, [customer, fetchCarts])
-
-  if (!customer) {
-    return null
+  const fetchCarts = () => {
+    startRefresh(() => {
+      router.refresh()
+    })
   }
 
   const goToDetails = (id: number) => {
@@ -91,7 +77,7 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
     const res = await switchActiveCart(id)
     setPending(false)
     if (res.ok) {
-      await fetchCarts()
+      fetchCarts()
     } else {
       setActionError(res.error ?? null)
     }
@@ -121,7 +107,7 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
     const switched = await switchActiveCart(targetId)
     setPending(false)
     if (switched.ok) {
-      await fetchCarts()
+      fetchCarts()
     } else {
       setActionError(switched.error ?? null)
     }
@@ -141,7 +127,7 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
     setPending(false)
     if (switched.ok) {
       setPromptTargetId(null)
-      await fetchCarts()
+      fetchCarts()
     } else {
       setActionError(switched.error ?? null)
     }
@@ -167,7 +153,7 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
     setPending(false)
     if (res.ok) {
       setRenameTarget(null)
-      await fetchCarts()
+      fetchCarts()
     } else {
       setActionError(res.error ?? null)
     }
@@ -187,7 +173,7 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
     setPending(false)
     if (res.ok) {
       setDeleteTarget(null)
-      await fetchCarts()
+      fetchCarts()
     } else {
       setActionError(res.error ?? null)
     }
@@ -237,12 +223,12 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-dark-blue" />
           </div>
-        ) : carts && carts.length === 0 ? (
+        ) : carts.length === 0 ? (
           <p className="text-center py-8 text-gray-500 text-sm">
             {t("no-carts")}
           </p>
         ) : (
-          (carts ?? []).map((cart) => (
+          carts.map((cart) => (
             <div
               key={cart.id}
               className="border border-zinc-300 bg-white overflow-hidden"
@@ -321,14 +307,14 @@ const CartsTable = ({ hideTitle = false }: CartsTableProps) => {
                   <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-dark-blue mx-auto" />
                 </td>
               </tr>
-            ) : carts && carts.length === 0 ? (
+            ) : carts.length === 0 ? (
               <tr>
                 <td colSpan={4} className="text-center py-8 text-gray-500">
                   {t("no-carts")}
                 </td>
               </tr>
             ) : (
-              (carts ?? []).map((cart) => (
+              carts.map((cart) => (
                 <tr key={cart.id} className="transition-colors">
                   <td className="td-cell">
                     <div className="flex items-center gap-2">
