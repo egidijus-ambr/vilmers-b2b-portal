@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { logoutV1SessionInAction } from "@lib/v1-session/server"
+import { clearActingCookie } from "@lib/util/acting-customer-cookie"
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,6 +41,9 @@ export async function POST(request: NextRequest) {
         sameSite: cookieName === "_furni_jwt" ? "lax" : "strict",
       })
     })
+
+    // the acting customer belongs to the session that just ended
+    clearActingCookie(cookieStore)
 
     console.log(
       "[Clear Session API] All server-side cookies cleared successfully"

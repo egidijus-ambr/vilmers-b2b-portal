@@ -1,5 +1,6 @@
 "use server"
 
+import { getOrderingState } from "./ordering"
 import { sdk } from "@lib/config"
 import { validateSession } from "@lib/util/session-validation"
 import { unstable_noStore } from "next/cache"
@@ -141,6 +142,11 @@ export const sendCartOfferEmail = async (
   try {
     const validation = await validateSession()
     if (!validation.isValid) return { ok: false, error: "session" }
+    // The ordering rule (lib/util/ordering.ts): an offer is sent FOR a
+    // customer; an agent / manager / admin with nobody selected sends none.
+    if ((await getOrderingState()).blockedBy === "select_customer") {
+      return { ok: false, error: "select-customer" }
+    }
 
     const cartId = Number(formData.get("cartId"))
     const pdf = formData.get("pdf")

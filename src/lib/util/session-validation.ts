@@ -1,5 +1,6 @@
 "use server"
 
+import { clearActingCookie } from "@lib/util/acting-customer-cookie"
 import { sdk } from "@lib/config"
 import { cookies } from "next/headers"
 import { revalidateTag } from "next/cache"
@@ -197,6 +198,13 @@ export async function cleanupInvalidSession(): Promise<void> {
     await removeAuthToken()
   } catch {
     // Cannot modify cookies during render — token will expire naturally
+  }
+
+  try {
+    // the acting customer belongs to the session that ended
+    clearActingCookie(await cookies())
+  } catch {
+    // Render: cookies are not writable here (it is a session cookie anyway)
   }
 
   try {

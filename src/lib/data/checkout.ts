@@ -26,6 +26,8 @@ import { CartScopeMismatchError, resolveV1CartCaller, type V1CartCaller } from "
 import { runCheckoutCall, v1GetCheckoutAddresses, v1PlaceOrder } from "./checkout-v1"
 import { describeV1Error } from "./me-v1"
 import type { AddressesResult, PlaceOrderResult } from "./checkout-types"
+import { getOrderingState } from "./ordering"
+import { ACTING_CUSTOMER_REQUIRED } from "@lib/fabric-palettes/palette-error"
 
 async function resolveActingCustomerId(): Promise<number | null> {
   const acting = await getActingCustomer()
@@ -73,6 +75,25 @@ export async function placeCheckoutOrderAction(
   input: CheckoutOrderInput
 ): Promise<PlaceOrderResult> {
   unstable_noStore()
+  // The ONE ordering rule (lib/util/ordering.ts), re-checked on the server:
+  // an agent / manager / admin with nobody selected places no order (the
+  // checkout page already blocks it). Nothing is sent.
+  try {
+    const ordering = await getOrderingState()
+    if (ordering.blockedBy === "select_customer") {
+      return {
+        success: false,
+        failure: {
+          kind: "unprocessable",
+          code: ACTING_CUSTOMER_REQUIRED,
+          message: "Select a customer to order.",
+          reloadCart: false,
+        },
+      }
+    }
+  } catch {
+    return { success: false, failure: { kind: "failed", reloadCart: false } }
+  }
   try {
     const ctx = await getV1RequestContext()
     return await runCheckoutCall<PlaceOrderResult>(ctx, {

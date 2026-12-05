@@ -3,11 +3,10 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { sdk } from "@lib/config"
 import {
   ACTING_CUSTOMER_COOKIE,
   actingCookieOptions,
-  clearedActingCookieOptions,
+  clearActingCookie,
 } from "@lib/util/acting-customer-cookie"
 import { canActForCustomers } from "@lib/util/roles"
 import { isV1ProblemError } from "@lib/furnisystems-sdk/client/v1-data"
@@ -43,7 +42,7 @@ export async function selectActingCustomer(
   const store = await cookies()
 
   if (customerId === null) {
-    store.set(ACTING_CUSTOMER_COOKIE, "", clearedActingCookieOptions())
+    clearActingCookie(store)
     revalidatePath("/", "layout")
     return { ok: true }
   }
@@ -67,11 +66,12 @@ export async function selectActingCustomer(
             throw error
           }
         },
-        // Legacy-only sessions: the GraphQL selector search is the check.
-        graphql: async () =>
-          (await sdk.customer.searchCustomers({ ids: [customerId] })).length > 0
-            ? "ok"
-            : "not_found",
+        // Retired: legacy-only (`_furni_jwt`, no v1) logins no longer exist
+        // (middleware ends them, D2), so this arm is reached only after an
+        // unexpected v1 401 in a session with both cookies. A pick is only
+        // ever validated on v1 (the transport every scoped read uses):
+        // fail closed, the user retries.
+        graphql: async () => "failed",
         guest: () => "not_allowed",
         onError: () => "failed",
       }

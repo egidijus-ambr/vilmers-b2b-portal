@@ -107,7 +107,7 @@ test.describe("scenario 10: staff impersonating an agent", () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].metadata?.placedBy).toEqual({
       staffId: f.staff.id,
-      actingCustomerId: f.customers.agent,
+      agentId: f.customers.agent,
       customerId: f.customers.d,
     })
     const audit = await queryE2eDb<{ actorRealm: string; actorId: number; onBehalfOf: number; meta: any }>(
@@ -118,7 +118,7 @@ test.describe("scenario 10: staff impersonating an agent", () => {
     expect(audit[0]).toMatchObject({ actorRealm: "staff", actorId: f.staff.id, onBehalfOf: f.customers.d })
     expect(audit[0].meta?.actingChain).toEqual({
       staffId: f.staff.id,
-      actingCustomerId: f.customers.agent,
+      agentId: f.customers.agent,
       customerId: f.customers.d,
     })
   })

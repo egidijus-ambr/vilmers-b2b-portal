@@ -6,10 +6,7 @@ import { HttpTypes } from "@medusajs/types"
 import { revalidateTag, unstable_cache, unstable_noStore } from "next/cache"
 import { redirect } from "next/navigation"
 import { cookies } from "next/headers"
-import {
-  ACTING_CUSTOMER_COOKIE,
-  clearedActingCookieOptions,
-} from "@lib/util/acting-customer-cookie"
+import { clearActingCookie } from "@lib/util/acting-customer-cookie"
 import {
   getAuthHeaders,
   getCacheOptions,
@@ -406,8 +403,7 @@ async function endV1SessionBeforeLogin(): Promise<void> {
 
 /** Deletes the acting-customer cookie (signout / login). */
 async function clearActingCustomerCookie(): Promise<void> {
-  const store = await cookies()
-  store.set(ACTING_CUSTOMER_COOKIE, "", clearedActingCookieOptions())
+  clearActingCookie(await cookies())
 }
 
 /** A new login: new cache id, customer caches and the Apollo cache dropped. */

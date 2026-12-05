@@ -28,7 +28,7 @@ The same rule is used in three places:
 Writes made while acting under impersonation record the whole chain:
 
 - audit rows get `actorRealm=staff`, `actorId=<staff>`,
-  `onBehalfOf=<customer>` and `meta.actingChain {staffId, actingCustomerId,
+  `onBehalfOf=<customer>` and `meta.actingChain {staffId, agentId,
   customerId}`;
 - orders get `metadata.placedBy` (the same three ids). `metadata.managerId`
   stays the staff id, as for every impersonated order.
@@ -40,8 +40,9 @@ Writes made while acting under impersonation record the whole chain:
 | Write | `lib/data/acting-customer-actions.ts` `selectActingCustomer(id, {redirectTo})`, a server action. It calls `GET /me` with the header and writes the httpOnly cookie only on 200. 403 / 404 / failure come back as `{ok:false, error}`, which the picker shows. It then calls `redirect()` or `revalidatePath` in its own response, so no client `router.push` races it. |
 | Read | The `(main)` layout resolves the full acting customer once per request (`getActingCustomerState`), plus `ordering` (below), and passes them as props. `ActingCustomerProvider` is a read-only view with no client state, hydration, retries or cookie access. |
 | Picker gate | `canActForCustomers(customer)` (`lib/util/roles.ts`) reads the backend capability. The role list is only a fallback for legacy sessions. |
-| Cookie lifetime | 30 days, httpOnly. Cleared on signout, on every login and on the impersonation hand-off. |
-| Ordering | `lib/util/ordering.ts` `resolveOrdering`: an acting role with nobody selected cannot order (`blockedBy: "select_customer"`). It is resolved by the layout and read by the configurator footer, the standard-product PDP (disabled button + "Select a customer to order" hint that opens the picker), the cart summary and checkout. `addCartItemAction` and `CartProvider.addItem` refuse it with `ACTING_CUSTOMER_REQUIRED`, translated in en/de/fr/da/lt. |
+| Cookie lifetime | A session cookie (no Expires / Max-Age), httpOnly. Also cleared on signout, `/api/clear-session`, an invalid-session cleanup, every magic-link login and the impersonation hand-off (the portal has no other login path). |
+| Ordering | `lib/util/ordering.ts` `resolveOrdering`: an acting role with nobody selected cannot order (`blockedBy: "select_customer"`). It is resolved by the layout and read by the configurator footer, the standard-product PDP (disabled button + "Select a customer to order" hint that opens the picker), the cart summary and checkout. `addCartItemAction`, `CartProvider.addItem`, `placeCheckoutOrderAction` and `sendCartOfferEmail` refuse it on the server (`lib/data/ordering.ts` `getOrderingState`) with `ACTING_CUSTOMER_REQUIRED`, translated in en/de/fr/da/lt. |
+| Transport | A pick is validated on REST v1 only. The legacy GraphQL arm of `selectActingCustomer` is retired (fails closed): `_furni_jwt`-only logins no longer exist (middleware ends them, D2), so it could only run after an unexpected v1 401. |
 
 Before this change, a standard product's "Add to Cart" was enabled for an
 agent with nobody selected. `CartProvider.resolveCartId()` then threw

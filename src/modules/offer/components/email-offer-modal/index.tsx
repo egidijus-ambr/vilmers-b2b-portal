@@ -28,6 +28,7 @@ export default function EmailOfferModal({
   defaultEmail = "",
 }: EmailOfferModalProps) {
   const { t } = useTranslations("account")
+  const { t: tc } = useTranslations("common")
   const [email, setEmail] = useState(defaultEmail)
   const [status, setStatus] = useState<Status>("idle")
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -90,6 +91,8 @@ export default function EmailOfferModal({
           setErrorMsg(t("email-rate-limited"))
         } else if (res.error === "too-large") {
           setErrorMsg(t("email-pdf-too-large"))
+        } else if (res.error === "select-customer") {
+          setErrorMsg(tc("select-customer-to-order"))
         } else {
           // Surface the backend's own message.
           setErrorMsg(res.error)

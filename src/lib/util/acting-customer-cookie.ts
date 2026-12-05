@@ -5,13 +5,12 @@
  * backend accepted the id; httpOnly, so no client code reads or writes it
  * (docs/architecture/acting-customer.md).
  *
- * Cleared on signout, on every login (magic link / password) and on the
- * impersonation hand-off, so it never carries over to another login.
+ * A SESSION cookie (no Max-Age / Expires): it ends with the browser
+ * session. Also cleared on signout, /api/clear-session, an invalid-session
+ * cleanup, every magic-link login and the impersonation hand-off
+ * (clearActingCookie), so it never carries over to another login.
  */
 export const ACTING_CUSTOMER_COOKIE = "actingCustomerId"
-
-/** 30 days: a working selection, not a permanent one. */
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 export function actingCookieOptions() {
   return {
@@ -19,13 +18,19 @@ export function actingCookieOptions() {
     httpOnly: true,
     sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
-    maxAge: MAX_AGE_SECONDS,
   }
 }
 
 /** Options that delete the cookie (same path / flags as the write). */
 export function clearedActingCookieOptions() {
   return { ...actingCookieOptions(), maxAge: 0 }
+}
+
+/** Deletes the acting cookie in a writable cookie store (action / route handler). */
+export function clearActingCookie(store: {
+  set: (name: string, value: string, options: ReturnType<typeof clearedActingCookieOptions>) => unknown
+}): void {
+  store.set(ACTING_CUSTOMER_COOKIE, "", clearedActingCookieOptions())
 }
 
 /** The numeric id held by a cookie value, or null (missing / malformed). */
