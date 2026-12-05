@@ -3,8 +3,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { useTranslations } from "@lib/i18n"
 import { getClaimsLink } from "@lib/data/customer"
-import { useEffect, useState } from "react"
-import { getPricelistExportEnabled } from "@lib/data/pricelist-export-enabled"
 import { useParams, useRouter } from "next/navigation"
 import { useCustomer } from "@lib/context/customer-context"
 import { isInternalDomain } from "@lib/utils/internal-domains"
@@ -14,6 +12,7 @@ import { activeTheme } from "themes"
 import ActionCard from "../action-card"
 import ManagerProfileCard from "../manager-profile-card"
 import OrdersTable from "../orders-table"
+import type { OrdersPageState } from "../orders-table/page-state"
 import CustomerFilesCard from "../customer-files-card"
 import PricelistExportCard from "../pricelist-export-card"
 import {
@@ -21,29 +20,26 @@ import {
   CustomerManager,
 } from "@lib/furnisystems-sdk/modules/customer/types"
 
-type OverviewProps = {}
+type OverviewProps = {
+  /** First page of orders, read on the server by the account page. */
+  initialOrders: OrdersPageState
+  /**
+   * Admin setting ShopSetting.pricelist_export_enabled (and, on v1, a login
+   * with prices), resolved on the server. The export API routes enforce the
+   * same flag independently.
+   */
+  pricelistExportEnabled: boolean
+}
 
-const Overview = (): JSX.Element => {
+const Overview = ({
+  initialOrders,
+  pricelistExportEnabled,
+}: OverviewProps): JSX.Element => {
   const { customer } = useCustomer()
   const { t } = useTranslations("account")
   const params = useParams()
   const router = useRouter()
   const languageCode = params.languageCode as string
-
-  // Admin setting (ShopSetting.pricelist_export_enabled); hidden until it
-  // resolves true. The export API routes enforce the same flag server-side.
-  const [pricelistExportEnabled, setPricelistExportEnabled] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    getPricelistExportEnabled()
-      .then((enabled) => {
-        if (!cancelled) setPricelistExportEnabled(enabled)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const handleClaimsClick = async () => {
     try {
@@ -291,7 +287,7 @@ const Overview = (): JSX.Element => {
 
         {/* Orders Section */}
         <div className="space-y-10">
-          <OrdersTable pageSize={10} />
+          <OrdersTable initialData={initialOrders} pageSize={10} />
         </div>
         </div>
       </PageContent>

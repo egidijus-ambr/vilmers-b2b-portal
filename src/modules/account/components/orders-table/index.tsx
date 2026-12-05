@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState, useCallback } from "react"
+import React, { useEffect, useRef, useState, useCallback } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { formatPrice } from "@lib/util/money"
 import { capitalizeFirstLetter } from "@lib/util/string"
@@ -17,18 +17,11 @@ import {
 } from "@modules/common/components/table-header"
 import SearchInput from "@modules/common/components/search-input"
 import TablePagination from "@modules/common/components/table-pagination"
-import { listOrdersWithPagination } from "@lib/data/orders"
 import { features } from "@lib/features"
-
-interface OrdersPageState {
-  orders: Order[]
-  totalCount: number
-  currentPage: number
-  totalPages: number
-  pageSize: number
-  hasNextPage: boolean
-  hasPreviousPage: boolean
-}
+import {
+  OrdersPageState,
+  toOrdersPageState,
+} from "./page-state"
 
 /** Small icon link shown next to the status pill for orders that already have an invoice PDF attached. */
 const InvoiceDownloadLink = ({ orderId }: { orderId: string }) => {
@@ -50,13 +43,29 @@ const InvoiceDownloadLink = ({ orderId }: { orderId: string }) => {
 }
 
 interface OrdersTableProps {
+  /** First page (no search), read on the server by the page. */
+  initialData: OrdersPageState
   /** Optional prop to show only limited number of orders (for overview page) */
   pageSize?: number
   /** When true, hides the internal "Orders" h2 and description paragraph. Search inputs are still rendered. Used on the orders page where PageHeader already shows the title. */
   hideTitle?: boolean
 }
 
-const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => {
+const emptyPage = (pageSize: number): OrdersPageState => ({
+  orders: [],
+  totalCount: 0,
+  currentPage: 1,
+  totalPages: 1,
+  pageSize,
+  hasNextPage: false,
+  hasPreviousPage: false,
+})
+
+const OrdersTable = ({
+  initialData,
+  pageSize = 10,
+  hideTitle = false,
+}: OrdersTableProps) => {
   const { customer } = useCustomer()
   const canSeePrices = useCanSeePrices()
   const { t } = useTranslations("account")
@@ -65,12 +74,33 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
   const params = useParams()
   const languageCode = params?.languageCode as string
 
-  const [ordersData, setOrdersData] = useState<OrdersPageState | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [ordersData, setOrdersData] = useState<OrdersPageState>(initialData)
+  const [loading, setLoading] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
 
   // Debounced search to avoid too many API calls
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
+
+  // Later pages / search: a plain abortable GET (never a server action, see
+  // app/api/account/orders/route.ts). The key of what is on screen avoids
+  // re-fetching the page the server already rendered.
+  const lastKeyRef = useRef("1|")
+  const abortRef = useRef<AbortController | null>(null)
+
+  // The server re-renders the page (acting-customer switch, router.refresh)
+  // with a new `initialData` object: adopt it and reset paging / search
+  // (state adjusted during render, not in an effect: no stale-frame flash).
+  const [seenInitial, setSeenInitial] = useState(initialData)
+  if (seenInitial !== initialData) {
+    setSeenInitial(initialData)
+    setOrdersData(initialData)
+    setSearchTerm("")
+    setDebouncedSearchTerm("")
+    lastKeyRef.current = "1|"
+    abortRef.current?.abort() // a late response must not overwrite the new data
+    abortRef.current = null
+    setLoading(false)
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -82,42 +112,37 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
 
   const fetchOrders = useCallback(
     async (page: number = 1, search: string = "") => {
+      lastKeyRef.current = `${page}|${search}`
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
       try {
         setLoading(true)
-        const offset = (page - 1) * pageSize
-        const result = await listOrdersWithPagination(pageSize, offset, search)
-
-        // Calculate currentPage based on the page parameter we sent
-        const calculatedCurrentPage = page
-        const calculatedTotalPages = Math.ceil(
-          (result.totalCount || 0) / pageSize
-        )
-        const calculatedHasNextPage =
-          calculatedCurrentPage < calculatedTotalPages
-        const calculatedHasPreviousPage = calculatedCurrentPage > 1
-
-        setOrdersData({
-          orders: result.orders || [],
-          totalCount: result.totalCount || 0,
-          currentPage: calculatedCurrentPage, // Use the page we requested
-          totalPages: calculatedTotalPages,
-          pageSize: pageSize,
-          hasNextPage: calculatedHasNextPage,
-          hasPreviousPage: calculatedHasPreviousPage,
+        const qs = new URLSearchParams({
+          limit: String(pageSize),
+          offset: String((page - 1) * pageSize),
         })
+        if (search) qs.set("q", search)
+        const res = await fetch(`/api/account/orders?${qs}`, {
+          signal: controller.signal,
+          cache: "no-store",
+          credentials: "same-origin",
+        })
+        if (!res.ok) throw new Error(`orders ${res.status}`)
+        const result = (await res.json()) as {
+          orders?: Order[]
+          totalCount?: number
+        }
+        setOrdersData(toOrdersPageState(result, page, pageSize))
       } catch (error) {
+        if (controller.signal.aborted) return
         console.error("Error loading orders:", error)
-        setOrdersData({
-          orders: [],
-          totalCount: 0,
-          currentPage: 1,
-          totalPages: 1,
-          pageSize,
-          hasNextPage: false,
-          hasPreviousPage: false,
-        })
+        setOrdersData(emptyPage(pageSize))
       } finally {
-        setLoading(false)
+        if (abortRef.current === controller) {
+          setLoading(false)
+          abortRef.current = null
+        }
       }
     },
     [pageSize]
@@ -127,9 +152,12 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
     if (!customer) {
       return
     }
+    if (lastKeyRef.current === `1|${debouncedSearchTerm}`) return
 
     fetchOrders(1, debouncedSearchTerm)
   }, [customer, debouncedSearchTerm, fetchOrders])
+
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const handlePageChange = (page: number) => {
     fetchOrders(page, debouncedSearchTerm)
@@ -139,7 +167,7 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
     setSearchTerm(term)
     // Reset to page 1 when searching
     if (term !== debouncedSearchTerm) {
-      setOrdersData((prev) => (prev ? { ...prev, currentPage: 1 } : null))
+      setOrdersData((prev) => ({ ...prev, currentPage: 1 }))
     }
   }
 
@@ -149,7 +177,7 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
   }
 
   // Show empty state if no orders found
-  // if (ordersData && ordersData.orders.length === 0 && !loading) {
+  // if (orders.length === 0 && !loading) {
   //   return (
   //     <div className="bg-white rounded-lg p-8 text-center">
   //       <p className="text-gray-500">No orders found</p>
@@ -164,10 +192,10 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
   const isOrderDetailsEnabled = features.orderDetails
 
   // Use ordersData if available, otherwise fall back to empty state
-  const orders = ordersData?.orders || []
-  const currentPage = ordersData?.currentPage || 1
-  const totalPages = ordersData?.totalPages || 1
-  const totalCount = ordersData?.totalCount || 0
+  const orders = ordersData.orders
+  const currentPage = ordersData.currentPage || 1
+  const totalPages = ordersData.totalPages || 1
+  const totalCount = ordersData.totalCount || 0
   return (
     <div className="bg-white pb-6">
       {/* Header */}
@@ -202,7 +230,7 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-dark-blue" />
           </div>
-        ) : ordersData && orders.length === 0 ? (
+        ) : orders.length === 0 ? (
           <p className="text-center py-8 text-gray-500 text-sm">
             {t("no-orders-found")}
           </p>
@@ -367,7 +395,7 @@ const OrdersTable = ({ pageSize = 10, hideTitle = false }: OrdersTableProps) => 
               </TableHeaderCell>
             )}
           </TableHeader>
-          {ordersData && ordersData.orders.length === 0 && !loading && (
+          {orders.length === 0 && !loading && (
             <tbody>
               <tr>
                 <td
