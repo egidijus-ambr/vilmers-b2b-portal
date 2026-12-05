@@ -544,11 +544,4 @@ export type SearchCustomerResult = {
   files?: CustomerFile[]
   customer_group?: Customer["customer_group"]
   additional_components?: Customer["additional_components"]
-  /**
-   * true on a REST v1 selector row (GET /me/managed-customers): identity and
-   * group badge only, NO palettes / price lists / tags / components /
-   * discount. Display-only (the picker): it never becomes the acting
-   * customer, which the layout resolves in full on the server.
-   */
-  slim?: boolean
 }

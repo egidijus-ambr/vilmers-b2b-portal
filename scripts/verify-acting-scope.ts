@@ -81,8 +81,6 @@ assert("group palettes of the target", full.customer_group?.fabric_palettes?.len
 }
 assert("price list of the target", full.price_listId === 11)
 assert("discount of the target", full.b2b_customer_discount === 12.5)
-assert("a GET /me row is not a selector row", !(full as { slim?: boolean }).slim)
-assert("a selector row is flagged slim (display only)", slim.slim === true)
 assert("a selector row carries no commercial data", slim.fabric_palettes === undefined && slim.b2b_customer_discount === undefined)
 
 console.log("effective customer")
