@@ -270,5 +270,10 @@
   "checkout-cart-not-available": "Dieser Warenkorb ist nicht mehr verfügbar. Ihr Warenkorb wurde neu geladen.",
   "checkout-session-expired": "Ihre Sitzung ist abgelaufen. Bitte laden Sie die Seite neu und melden Sie sich erneut an.",
   "checkout-order-unconfirmed": "Wir konnten Ihre Bestellung nicht bestätigen. Bitte prüfen Sie Ihre Bestellungen, bevor Sie es erneut versuchen.",
-  "checkout-addresses-load-failed": "Gespeicherte Adressen konnten nicht geladen werden. Bitte laden Sie die Seite neu oder geben Sie eine neue Adresse ein."
+  "checkout-addresses-load-failed": "Gespeicherte Adressen konnten nicht geladen werden. Bitte laden Sie die Seite neu oder geben Sie eine neue Adresse ein.",
+  "acting-select-not-allowed": "Sie können nicht für diesen Kunden handeln.",
+  "acting-select-not-found": "Dieser Kunde ist nicht mehr verfügbar.",
+  "acting-select-failed": "Der Kunde konnte nicht ausgewählt werden. Bitte erneut versuchen.",
+  "select-customer-to-order": "Wählen Sie einen Kunden aus, um zu bestellen.",
+  "select-customer-open-picker": "Kunden auswählen"
 }

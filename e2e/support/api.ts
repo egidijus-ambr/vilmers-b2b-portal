@@ -43,6 +43,26 @@ export async function mintMagicLinkToken(accountId: string): Promise<string> {
   return token
 }
 
+/**
+ * A read query against the guarded e2e database (assertions on what the
+ * server STORED, e.g. an order's attribution). Same guard as above.
+ */
+export async function queryE2eDb<T = Record<string, any>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const url = new URL(DATABASE_URL)
+  const name = decodeURIComponent(url.pathname.slice(1))
+  if (!name.includes("e2e") || !name.endsWith("_test")) {
+    throw new Error(`refusing to touch database ${name}`)
+  }
+  url.search = ""
+  const client = new Client({ connectionString: url.toString() })
+  await client.connect()
+  try {
+    return (await client.query(sql, params)).rows as T[]
+  } finally {
+    await client.end()
+  }
+}
+
 type Json = Record<string, any>
 
 async function call(

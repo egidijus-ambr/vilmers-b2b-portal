@@ -1,6 +1,8 @@
 import { test, expect } from "../support/test"
 import { clearPickedCustomer, loginAs, pageText, pickCustomer } from "../support/browser"
 import { fixture } from "../support/fixture"
+import { queryE2eDb } from "../support/api"
+import { eur } from "../support/money"
 
 const configurator = () => `/en/products/${fixture().product.permalink}/configurator`
 
@@ -25,6 +27,41 @@ test.describe("scenario 1: an agent with no scope of her own", () => {
     await page.goto("/en/checkout")
     await expect(page).toHaveURL(/\/en(\/store)?$/)
     expect(await pageText(page)).not.toContain(f.fabricGroups.p1.name)
+  })
+})
+
+test.describe("scenario 1b: a STANDARD product follows the same ordering rule", () => {
+  test("add to cart is disabled with a hint until a customer is picked, then adds to THAT customer's cart", async ({ page }) => {
+    const f = fixture()
+    await loginAs(page, "agent")
+
+    // nobody selected: the default list's price is shown, ordering is not
+    await page.goto(`/en/products/${f.standard.permalink}`)
+    await expect(page.getByTestId("standard-price")).toHaveText(eur(f.standard.prices.default))
+    await expect(page.getByTestId("standard-add-to-cart")).toBeDisabled()
+    await expect(page.getByTestId("select-customer-hint")).toBeVisible()
+    await expect(page.getByTestId("select-customer-hint")).toContainText(/select a customer to order/i)
+    // the hint opens the header picker
+    await page.getByTestId("select-customer-hint-open").click()
+    await expect(page.locator('[data-testid="customer-option"]').first()).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    // pick D: its list price, enabled, and the line lands in D's cart
+    await pickCustomer(page, f.customers.d)
+    await page.goto(`/en/products/${f.standard.permalink}`)
+    await expect(page.getByTestId("standard-price")).toHaveText(eur(f.standard.prices.l2))
+    await expect(page.getByTestId("select-customer-hint")).toHaveCount(0)
+    const add = page.getByTestId("standard-add-to-cart")
+    await expect(add).toBeEnabled()
+    await add.click()
+    await expect(page.getByText(/added to (your )?cart/i).first()).toBeVisible({ timeout: 20_000 })
+
+    const rows = await queryE2eDb<{ customerId: number; n: string }>(
+      `SELECT c."customerId", count(*)::text AS n FROM "CartItem" ci JOIN "Cart" c ON c.id = ci."cartId"
+       WHERE ci."productContainerId" = $1 GROUP BY c."customerId"`,
+      [f.standard.id]
+    )
+    expect(rows).toEqual([{ customerId: f.customers.d, n: "1" }])
   })
 })
 

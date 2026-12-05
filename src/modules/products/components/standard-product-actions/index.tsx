@@ -4,6 +4,10 @@ import React, { useState } from "react"
 import { useTranslations, type SupportedLanguage } from "@lib/i18n"
 import { CartBusyError, useCart } from "@lib/context/cart-context"
 import { useCustomer } from "@lib/context/customer-context"
+import { useActingCustomer } from "@lib/context/acting-customer-context"
+import { PaletteActionError } from "@lib/fabric-palettes/palette-error"
+import { paletteErrorMessage } from "@lib/fabric-palettes/palette-error-message"
+import SelectCustomerHint from "@modules/common/components/select-customer-hint"
 import { formatPrice } from "@lib/util/money"
 import Button from "@modules/common/components/button"
 import StandardVariantPickers from "@modules/products/components/standard-variant-pickers"
@@ -40,8 +44,13 @@ const StandardProductActions = ({
   standard,
 }: Props) => {
   const { t } = useTranslations("account")
+  const { t: tc } = useTranslations("common")
   const { addItem, items } = useCart()
   const { customer } = useCustomer()
+  // The ONE server-resolved ordering rule (lib/util/ordering.ts): an agent /
+  // manager / admin with no customer selected cannot add to a cart.
+  const { ordering } = useActingCustomer()
+  const needsCustomer = ordering.blockedBy === "select_customer"
   const min = Math.max(1, standard.minimumOrderQuantity)
   const [quantity, setQuantity] = useState(min)
   const [busy, setBusy] = useState(false)
@@ -51,7 +60,8 @@ const StandardProductActions = ({
   } | null>(null)
 
   const language = languageCode as SupportedLanguage
-  const canAdd = !!customer && !standard.outOfStock && quantity >= min
+  const canAdd =
+    !!customer && ordering.canOrder && !standard.outOfStock && quantity >= min
 
   const handleAdd = async () => {
     if (!canAdd || busy) return
@@ -68,7 +78,13 @@ const StandardProductActions = ({
       setToast({ message: t("item-added-to-cart"), type: "success" })
     } catch (error) {
       if (error instanceof CartBusyError) return
-      setToast({ message: t("add-to-cart-failed"), type: "error" })
+      // Translated, user-facing reasons (no customer selected, palette, cart
+      // changed in another tab); anything else is the generic failure.
+      const known =
+        error instanceof PaletteActionError
+          ? paletteErrorMessage(tc, error.code, error.items)
+          : null
+      setToast({ message: known ?? t("add-to-cart-failed"), type: "error" })
     } finally {
       setBusy(false)
     }
@@ -121,12 +137,14 @@ const StandardProductActions = ({
           <Button
             onClick={handleAdd}
             disabled={!canAdd || busy}
+            title={needsCustomer ? tc("select-customer-to-order") : undefined}
             data-testid="standard-add-to-cart"
           >
             {t("add-to-cart")}
           </Button>
         </div>
       )}
+      {customer && needsCustomer && <SelectCustomerHint />}
       {customer && min > 1 && (
         <p className="text-xs text-gray-500">
           {t("minimum-order-quantity", { count: min })}

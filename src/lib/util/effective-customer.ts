@@ -19,6 +19,10 @@
  * switch), `is_configurator_enabled`, `is_claims_enabled`, profile / e-mail,
  * the managers card, and the agent / admin role itself.
  *
+ * The acting customer is always the full, server-resolved row (the layout's
+ * getActingCustomerState): there is no client-side "slim" or "hydrating"
+ * state any more (docs/architecture/acting-customer.md).
+ *
  * Pure (no React, no server-only imports) so the rule is unit-verifiable
  * (scripts/verify-acting-scope.ts).
  */
@@ -26,19 +30,9 @@ import { canActForCustomers } from "./roles"
 
 type HasId = { id?: number | string | null }
 
-export type SlimCapable = HasId & { slim?: boolean | null }
-
-/**
- * A REST v1 selector row: identity only (no palettes / price lists /
- * components / tags / discount). Its absence of data means "not loaded", never
- * "the customer has none".
- */
-export function isSlimActingRow(c: SlimCapable | null | undefined): boolean {
-  return Boolean(c && c.slim)
-}
-
-export type EffectiveCustomerInput<S extends HasId, A extends SlimCapable> = {
-  sessionCustomer: (S & { role?: string | null }) | null | undefined
+export type EffectiveCustomerInput<S extends HasId, A extends HasId> = {
+  sessionCustomer: (S & { role?: string | null; can_act_for_customers?: boolean | null }) | null | undefined
+  /** The acting customer the SERVER resolved for this request (layout prop). */
   actingCustomer: A | null | undefined
 }
 
@@ -47,49 +41,21 @@ export type EffectiveCustomerResolution<S, A> = {
   customer: S | A | null
   /** true when `customer` is a selected customer other than the login. */
   isActing: boolean
-  /**
-   * true while the selected customer's row is still the slim selector row:
-   * its scoped data is not loaded yet, so consumers must wait (loading
-   * state) instead of reporting "no palette / no price list".
-   */
-  isHydrating: boolean
 }
 
 export function resolveEffectiveCustomer<
-  S extends HasId & { role?: string | null },
-  A extends SlimCapable,
+  S extends HasId & { role?: string | null; can_act_for_customers?: boolean | null },
+  A extends HasId,
 >(
   input: EffectiveCustomerInput<S, A>
 ): EffectiveCustomerResolution<S, A> {
   const { sessionCustomer, actingCustomer } = input
   if (!sessionCustomer) {
-    return { customer: null, isActing: false, isHydrating: false }
+    return { customer: null, isActing: false }
   }
   if (!canActForCustomers(sessionCustomer) || !actingCustomer) {
-    return { customer: sessionCustomer, isActing: false, isHydrating: false }
+    return { customer: sessionCustomer, isActing: false }
   }
   const isSelf = String(actingCustomer.id) === String(sessionCustomer.id)
-  return {
-    customer: actingCustomer,
-    isActing: !isSelf,
-    isHydrating: !isSelf && isSlimActingRow(actingCustomer),
-  }
-}
-
-/**
- * Whether a freshly server-resolved acting customer (the layout's, after
- * router.refresh) should replace the provider's current one: the same
- * customer, currently still the slim selector row, and the incoming row is
- * hydrated. A different id never wins (a newer pick must not be overwritten
- * by a stale prop), and an already hydrated row is kept (no needless
- * re-render).
- */
-export function shouldAdoptServerActing(
-  current: SlimCapable | null | undefined,
-  incoming: SlimCapable | null | undefined
-): boolean {
-  if (!current || !incoming) return false
-  if (isSlimActingRow(incoming)) return false
-  if (String(current.id) !== String(incoming.id)) return false
-  return isSlimActingRow(current)
+  return { customer: actingCustomer, isActing: !isSelf }
 }

@@ -9,8 +9,8 @@ import type { FabricGroupWithPrice } from "./types"
 export function useCustomerPaletteIds(): number[] {
   // The customer in scope (the acting customer for an agent / admin that
   // selected one, else the login): never the agent's own palettes while
-  // acting. Empty while the picked row is still being hydrated; callers that
-  // report "no palette" must also check isHydrating.
+  // acting. The acting customer is the full server-resolved row, so empty
+  // really means "no palette".
   const { customer: source } = useEffectiveCustomer() as unknown as {
     customer: {
       fabric_palettes?: { id: string | number }[]

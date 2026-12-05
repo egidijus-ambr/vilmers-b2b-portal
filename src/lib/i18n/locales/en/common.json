@@ -270,5 +270,10 @@
   "checkout-cart-not-available": "This cart is no longer available. Your cart has been reloaded.",
   "checkout-session-expired": "Your session has expired. Please reload the page and sign in again.",
   "checkout-order-unconfirmed": "We could not confirm your order. Please check your orders before trying again.",
-  "checkout-addresses-load-failed": "Saved addresses could not be loaded. Please reload the page or enter a new address."
+  "checkout-addresses-load-failed": "Saved addresses could not be loaded. Please reload the page or enter a new address.",
+  "acting-select-not-allowed": "You can't act for this customer.",
+  "acting-select-not-found": "This customer is not available any more.",
+  "acting-select-failed": "The customer could not be selected. Try again.",
+  "select-customer-to-order": "Select a customer to order.",
+  "select-customer-open-picker": "Choose customer"
 }

@@ -270,5 +270,10 @@
   "checkout-cart-not-available": "Ce panier n'est plus disponible. Votre panier a été rechargé.",
   "checkout-session-expired": "Votre session a expiré. Veuillez recharger la page et vous reconnecter.",
   "checkout-order-unconfirmed": "Nous n'avons pas pu confirmer votre commande. Veuillez vérifier vos commandes avant de réessayer.",
-  "checkout-addresses-load-failed": "Les adresses enregistrées n'ont pas pu être chargées. Veuillez recharger la page ou saisir une nouvelle adresse."
+  "checkout-addresses-load-failed": "Les adresses enregistrées n'ont pas pu être chargées. Veuillez recharger la page ou saisir une nouvelle adresse.",
+  "acting-select-not-allowed": "Vous ne pouvez pas agir pour ce client.",
+  "acting-select-not-found": "Ce client n'est plus disponible.",
+  "acting-select-failed": "Le client n'a pas pu être sélectionné. Réessayez.",
+  "select-customer-to-order": "Sélectionnez un client pour commander.",
+  "select-customer-open-picker": "Choisir un client"
 }

@@ -1,25 +1,36 @@
-export const ACTING_CUSTOMER_COOKIE = 'actingCustomerId'
+/**
+ * The acting-customer cookie ("who is this agent / manager / admin acting
+ * for"). Written ONLY on the server, by the validate-on-write server action
+ * (lib/data/acting-customer-actions.ts selectActingCustomer) after the
+ * backend accepted the id; httpOnly, so no client code reads or writes it
+ * (docs/architecture/acting-customer.md).
+ *
+ * Cleared on signout, on every login (magic link / password) and on the
+ * impersonation hand-off, so it never carries over to another login.
+ */
+export const ACTING_CUSTOMER_COOKIE = "actingCustomerId"
 
-const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365
+/** 30 days: a working selection, not a permanent one. */
+const MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
-export function setActingCustomerCookie(id: number): void {
-  if (typeof document === 'undefined') return
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-  document.cookie = `${ACTING_CUSTOMER_COOKIE}=${id}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax${secure}`
+export function actingCookieOptions() {
+  return {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    maxAge: MAX_AGE_SECONDS,
+  }
 }
 
-export function clearActingCustomerCookie(): void {
-  if (typeof document === 'undefined') return
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-  document.cookie = `${ACTING_CUSTOMER_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`
+/** Options that delete the cookie (same path / flags as the write). */
+export function clearedActingCookieOptions() {
+  return { ...actingCookieOptions(), maxAge: 0 }
 }
 
-export function readActingCustomerCookie(): number | null {
-  if (typeof document === 'undefined') return null
-  const match = document.cookie.match(
-    new RegExp(`(?:^|; )${ACTING_CUSTOMER_COOKIE}=([^;]*)`),
-  )
-  if (!match) return null
-  const n = Number(match[1])
-  return Number.isFinite(n) && Number.isInteger(n) ? n : null
+/** The numeric id held by a cookie value, or null (missing / malformed). */
+export function parseActingCookie(value: string | undefined | null): number | null {
+  if (value == null || !/^[1-9][0-9]{0,9}$/.test(value)) return null
+  const n = Number(value)
+  return n <= 2147483647 ? n : null
 }

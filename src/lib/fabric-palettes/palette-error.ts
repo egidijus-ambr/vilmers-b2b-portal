@@ -18,6 +18,11 @@ export const FABRIC_NOT_IN_PALETTE = "FABRIC_NOT_IN_PALETTE"
 export const ORDER_BUYER_NOT_AUTHORIZED = "ORDER_BUYER_NOT_AUTHORIZED"
 /** Add-to-cart refused: the acting customer / active cart changed (e.g. in another tab). Mirrors addCartItemAction. */
 export const CART_CHANGED = "CART_CHANGED"
+/**
+ * Add-to-cart refused: the session orders FOR a customer (agent / manager /
+ * admin) and none is selected (lib/util/ordering.ts). Mirrors addCartItemAction.
+ */
+export const ACTING_CUSTOMER_REQUIRED = "ACTING_CUSTOMER_REQUIRED"
 
 /** Serialisable error payload returned by server actions (thrown errors are redacted in production). */
 export type ActionError = {

@@ -5,6 +5,11 @@ import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
 import { revalidateTag, unstable_cache, unstable_noStore } from "next/cache"
 import { redirect } from "next/navigation"
+import { cookies } from "next/headers"
+import {
+  ACTING_CUSTOMER_COOKIE,
+  clearedActingCookieOptions,
+} from "@lib/util/acting-customer-cookie"
 import {
   getAuthHeaders,
   getCacheOptions,
@@ -115,6 +120,9 @@ export async function signout(languageCode: string) {
 
     // Remove cart ID from cookies
     await removeCartId()
+
+    // The acting customer belongs to this login only.
+    await clearActingCustomerCookie()
 
     // Generate a new cache ID instead of removing it to avoid middleware redirect loop
     const newCacheId = `${Date.now()}-${Math.random()
@@ -392,6 +400,14 @@ async function endV1SessionBeforeLogin(): Promise<void> {
       error instanceof Error ? error.name : "Unknown error"
     )
   }
+  // A new login never inherits the previous login's acting customer.
+  await clearActingCustomerCookie()
+}
+
+/** Deletes the acting-customer cookie (signout / login). */
+async function clearActingCustomerCookie(): Promise<void> {
+  const store = await cookies()
+  store.set(ACTING_CUSTOMER_COOKIE, "", clearedActingCookieOptions())
 }
 
 /** A new login: new cache id, customer caches and the Apollo cache dropped. */

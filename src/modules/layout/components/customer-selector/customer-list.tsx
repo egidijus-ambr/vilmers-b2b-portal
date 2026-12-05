@@ -18,8 +18,13 @@ export default function CustomerList({
   redirectOnPick = true,
 }: Props) {
   const { t } = useTranslations("common")
-  const { actingCustomer, setActingCustomer, clearActingCustomer } =
-    useActingCustomer()
+  const {
+    actingCustomer,
+    setActingCustomer,
+    clearActingCustomer,
+    actingPending,
+    actingError,
+  } = useActingCustomer()
   const acting = actingCustomer as SearchCustomerResult | null
   const actingId = acting?.id ?? null
   const [query, setQuery] = useState("")
@@ -28,6 +33,13 @@ export default function CustomerList({
   const [error, setError] = useState<string | null>(null)
   const [retryTick, setRetryTick] = useState(0)
   const seqRef = useRef(0)
+
+  // A pick that redirects re-renders the layout with the new acting customer
+  // (the action's own response); close the list when it arrives.
+  const openedForRef = useRef(actingId)
+  useEffect(() => {
+    if (actingId !== openedForRef.current) onPick()
+  }, [actingId, onPick])
 
   useEffect(() => {
     const seq = ++seqRef.current
@@ -71,6 +83,16 @@ export default function CustomerList({
           autoFocus
         />
       </div>
+      {actingError && (
+        <p
+          role="alert"
+          data-testid="acting-select-error"
+          data-error={actingError}
+          className="px-3 pt-2 text-sm text-red-600"
+        >
+          {t(`acting-select-${actingError.replace("_", "-")}`)}
+        </p>
+      )}
       <p className="px-3 pt-2 text-xs uppercase text-gray-500">
         {query ? t("results") : t("recent")}
       </p>
@@ -108,12 +130,16 @@ export default function CustomerList({
                     type="button"
                     data-testid="customer-option"
                     data-customer-id={c.id}
+                    disabled={actingPending}
+                    aria-busy={actingPending}
                     className={`flex-1 px-3 py-2 text-left ${
                       isActing ? "hover:bg-gold/20" : "hover:bg-gray-50"
                     }`}
-                    onClick={() => {
-                      setActingCustomer(c, { redirect: redirectOnPick })
-                      onPick()
+                    onClick={async () => {
+                      // The server validates the pick; the popover closes
+                      // only when it was accepted (a refusal is shown here).
+                      const res = await setActingCustomer(c, { redirect: redirectOnPick })
+                      if (res.ok) onPick()
                     }}
                   >
                     <span className="block font-mono text-xs text-gray-500">
@@ -138,10 +164,10 @@ export default function CustomerList({
                   {isActing && (
                     <button
                       type="button"
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation()
-                        clearActingCustomer()
-                        onPick()
+                        const res = await clearActingCustomer()
+                        if (res.ok) onPick()
                       }}
                       aria-label={t("clear-acting-customer")}
                       data-testid="clear-acting-customer"

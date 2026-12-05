@@ -145,6 +145,12 @@ export interface Customer {
   spoken_languages?: string[]
   is_configurator_enabled?: boolean
   is_claims_enabled?: boolean
+  /**
+   * v1 GET /me `capabilities.actForCustomers`: may THIS SESSION act for other
+   * customers (backend src/auth/acting.ts). null / absent: unknown (legacy
+   * GraphQL session or an older backend), see lib/util/roles.ts.
+   */
+  can_act_for_customers?: boolean | null
   role?: string
   name?: string
   surname?: string
@@ -541,8 +547,8 @@ export type SearchCustomerResult = {
   /**
    * true on a REST v1 selector row (GET /me/managed-customers): identity and
    * group badge only, NO palettes / price lists / tags / components /
-   * discount. Such a row must never be read as "this customer has none":
-   * the acting context hydrates it (src/lib/util/effective-customer.ts).
+   * discount. Display-only (the picker): it never becomes the acting
+   * customer, which the layout resolves in full on the server.
    */
   slim?: boolean
 }

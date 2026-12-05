@@ -1,8 +1,52 @@
 # Acting customer ("who am I acting for")
 
-Status: assessment + target design, 2026-12-05. NOT implemented: it needs an
-owner decision on D8 first (see "Decision needed"). Sibling of
-`account-data-loading.md`.
+Status: IMPLEMENTED 2026-12-05 (portal branch `fix/acting-impersonated-agent`,
+backend branch `fix/acting-impersonated-agent`). The owner decided D8: **lifted**
+(option B below). Sibling of `account-data-loading.md`.
+
+## The design as built
+
+**Backend (one rule, `src/auth/acting.ts`).**
+`canActForCustomers(principal)` is the session gate: a portal session whose
+customer role is manager / agent / admin and which is not a sub-account
+login. Staff impersonation of such a customer passes, because the principal
+IS the impersonated customer. `canActAsCustomer(principal, id)` adds the
+target check: the managed set (`CustomerToManager`), or any live B2B customer
+for a portal admin.
+
+The same rule is used in three places:
+
+- `resolveActingCustomer`, for `X-Acting-Customer-Id`;
+- the `me.managed_customers.search` policy (`portalActing`), for the picker
+  list;
+- `GET /me` `capabilities.actForCustomers`, the capability the portal gates
+  on.
+
+Writes made while acting under impersonation record the whole chain:
+
+- audit rows get `actorRealm=staff`, `actorId=<staff>`,
+  `onBehalfOf=<customer>` and `meta.actingChain {staffId, actingCustomerId,
+  customerId}`;
+- orders get `metadata.placedBy` (the same three ids). `metadata.managerId`
+  stays the staff id, as for every impersonated order.
+
+**Portal.**
+
+| Concern | Where |
+|---|---|
+| Write | `lib/data/acting-customer-actions.ts` `selectActingCustomer(id, {redirectTo})`, a server action. It calls `GET /me` with the header and writes the httpOnly cookie only on 200. 403 / 404 / failure come back as `{ok:false, error}`, which the picker shows. It then calls `redirect()` or `revalidatePath` in its own response, so no client `router.push` races it. |
+| Read | The `(main)` layout resolves the full acting customer once per request (`getActingCustomerState`), plus `ordering` (below), and passes them as props. `ActingCustomerProvider` is a read-only view with no client state, hydration, retries or cookie access. |
+| Picker gate | `canActForCustomers(customer)` (`lib/util/roles.ts`) reads the backend capability. The role list is only a fallback for legacy sessions. |
+| Cookie lifetime | 30 days, httpOnly. Cleared on signout, on every login and on the impersonation hand-off. |
+| Ordering | `lib/util/ordering.ts` `resolveOrdering`: an acting role with nobody selected cannot order (`blockedBy: "select_customer"`). It is resolved by the layout and read by the configurator footer, the standard-product PDP (disabled button + "Select a customer to order" hint that opens the picker), the cart summary and checkout. `addCartItemAction` and `CartProvider.addItem` refuse it with `ACTING_CUSTOMER_REQUIRED`, translated in en/de/fr/da/lt. |
+
+Before this change, a standard product's "Add to Cart" was enabled for an
+agent with nobody selected. `CartProvider.resolveCartId()` then threw
+`Error("No active cart")` on the client, because there is no acting customer
+and so no cart. No backend call was made, so this was not a 4xx and not
+`CART_LINE_PRICING`. The PDP showed the generic "add to cart failed" toast.
+
+The sections below are the assessment that led here, kept for the record.
 
 ## The incident (test, 2026-12-05)
 
@@ -146,7 +190,7 @@ portal gates the picker on the backend's answer instead of a mirrored list.
 | 0ac8b065 shared acting-role list | **superseded** by the backend capability. Keep it only as a fallback for legacy GraphQL sessions |
 | backend `resolveActingCustomer` + header | **keep**. Extract `canActAsCustomer` and share it with the list policy |
 
-## Decision needed (owner): D8
+## Decision (owner, 2026-12-05): D8 lifted (option B)
 
 D8 ("no acting while impersonated", `MIGRATION_HANDOFF.md`) is enforced by
 the backend acting check only. "D8 in the UI" (2c-9) was never done. The

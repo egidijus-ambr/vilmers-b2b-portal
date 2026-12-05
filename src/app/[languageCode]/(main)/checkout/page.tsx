@@ -17,10 +17,13 @@ import Button from "@modules/common/components/button"
 export default function Checkout() {
   const { items, isLoading } = useCart()
   const { customer } = useCustomer()
-  const { actingCustomer } = useActingCustomer()
+  const { actingCustomer, ordering } = useActingCustomer()
+  // The ONE server-resolved ordering rule (lib/util/ordering.ts); checkout
+  // additionally needs the acting customer's account code (the order buyer).
   const blockedNoActingCustomer =
-    canActForCustomers(customer) &&
-    !(actingCustomer as { account_code?: string | null } | null)?.account_code
+    ordering.blockedBy === "select_customer" ||
+    (canActForCustomers(customer) &&
+      !(actingCustomer as { account_code?: string | null } | null)?.account_code)
   const { languageCode } = useParams() as { languageCode: string }
   const router = useRouter()
   const { t } = useTranslations("account")

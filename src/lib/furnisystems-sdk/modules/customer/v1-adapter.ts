@@ -87,6 +87,12 @@ export interface V1Me {
     fabricPalettes?: N<V1PaletteRef[]>
   }>
   features: N<{ configurator: boolean; claims: boolean; prices: boolean }>
+  /**
+   * The SESSION's capabilities (never the acting target's): actForCustomers =
+   * the backend's canActForCustomers (src/auth/acting.ts). Absent on older
+   * backends: the portal then falls back to the role list (lib/util/roles.ts).
+   */
+  capabilities?: N<{ actForCustomers: boolean }>
   account: N<{
     id: string
     name: N<string>
@@ -440,6 +446,10 @@ export function mapV1MeToCustomer(me: V1Me): Customer {
       })),
     is_configurator_enabled: me.features?.configurator ?? false,
     is_claims_enabled: me.features?.claims ?? false,
+    can_act_for_customers:
+      typeof me.capabilities?.actForCustomers === "boolean"
+        ? me.capabilities.actForCustomers
+        : null,
     role: opt(me.role),
     b2b_company_address: me.companyAddress
       ? { country: me.companyAddress.country ?? "" }
@@ -499,8 +509,10 @@ export function mapV1MeToActingCustomer(me: V1Me): SearchCustomerResult {
 
 /**
  * Selector rows. The v1 row is slim (no tags / price lists / files /
- * palettes / components): the acting context re-hydrates the picked customer
- * through GET /me + X-Acting-Customer-Id (getActingCustomerForSelector).
+ * palettes / components): it is only DISPLAYED in the picker. A pick goes to
+ * the server (selectActingCustomer) and the layout then serves the full
+ * customer from GET /me + X-Acting-Customer-Id; a slim row is never acting
+ * state.
  */
 export function mapV1ManagedCustomer(c: V1ManagedCustomer): SearchCustomerResult {
   return {

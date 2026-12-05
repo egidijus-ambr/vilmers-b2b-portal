@@ -97,5 +97,10 @@
   "order-buyer-not-authorized": "Ordren kunne ikke afgives, fordi ingen gyldig kunde er valgt. Vælg en kunde med en kundekode, og prøv igen.",
   "cart-changed-in-another-tab": "Den valgte kunde eller kurv blev ændret i en anden fane. Siden er blevet opdateret — kontrollér og prøv igen.",
   "new": "Ny",
-  "new-products": "Nye produkter"
+  "new-products": "Nye produkter",
+  "acting-select-not-allowed": "Du kan ikke handle på vegne af denne kunde.",
+  "acting-select-not-found": "Denne kunde er ikke længere tilgængelig.",
+  "acting-select-failed": "Kunden kunne ikke vælges. Prøv igen.",
+  "select-customer-to-order": "Vælg en kunde for at bestille.",
+  "select-customer-open-picker": "Vælg kunde"
 }

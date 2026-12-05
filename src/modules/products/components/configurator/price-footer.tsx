@@ -4,9 +4,8 @@ import React, { useState } from "react"
 import { useConfigurator } from "@configurator/context/configurator-context"
 import { applyDiscount } from "@configurator/lib/price-utils"
 import { useCustomerDiscount } from "@lib/hooks/use-customer-discount"
-import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
+import { useCanSeePrices } from "@lib/context/customer-context"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { canActForCustomers } from "@lib/util/roles"
 import PriceDisplay from "@modules/common/components/price-display"
 import Button from "@modules/common/components/button"
 import { useTranslations } from "@lib/i18n"
@@ -47,9 +46,9 @@ const PriceFooter = ({
   const { t: tc } = useTranslations("common")
   const [isAdding, setIsAdding] = useState(false)
   const canSeePrices = useCanSeePrices()
-  const { customer } = useCustomer()
-  const { actingCustomer } = useActingCustomer()
-  const blockedNoActingCustomer = canActForCustomers(customer) && !actingCustomer
+  // The ONE server-resolved ordering rule (lib/util/ordering.ts).
+  const { ordering } = useActingCustomer()
+  const blockedNoActingCustomer = ordering.blockedBy === "select_customer"
 
   const handleAddToCart = async () => {
     setIsAdding(true)
@@ -204,7 +203,7 @@ const PriceFooter = ({
           }
           title={
             blockedNoActingCustomer
-              ? tc("checkout-select-customer-title")
+              ? tc("select-customer-to-order")
               : blockReason ?? undefined
           }
         >

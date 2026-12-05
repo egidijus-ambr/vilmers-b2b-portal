@@ -3,7 +3,10 @@ import "server-only"
 import { cache } from "react"
 import { cookies } from "next/headers"
 import { sdk } from "@lib/config"
-import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
+import {
+  ACTING_CUSTOMER_COOKIE,
+  parseActingCookie,
+} from "@lib/util/acting-customer-cookie"
 import { canActForCustomers } from "@lib/util/roles"
 import { getManagerIdFromToken } from "@lib/util/jwt-utils"
 import { getSessionCustomer } from "./session-customer"
@@ -43,10 +46,7 @@ async function impersonatedByManagerFromLegacyToken(): Promise<boolean> {
  */
 export async function getActingCustomerId(): Promise<number | null> {
   const cookieStore = await cookies()
-  const cookie = cookieStore.get(ACTING_CUSTOMER_COOKIE)
-  if (!cookie) return null
-  const n = Number(cookie.value)
-  return Number.isFinite(n) && Number.isInteger(n) ? n : null
+  return parseActingCookie(cookieStore.get(ACTING_CUSTOMER_COOKIE)?.value)
 }
 
 /**
@@ -74,14 +74,16 @@ export async function getActingCustomer(): Promise<any | null> {
  *
  * `staleId` is the acting-cookie id the backend CONFIRMED unknown (v1 404 /
  * empty GraphQL search): the customer no longer exists or is no longer
- * managed. It is null in every other case, notably a refused acting header
- * (403: the cookie is kept, the caller just cannot act) and "no cookie".
- * The `customer: null` of a stale id and of "none selected" are otherwise
- * indistinguishable, hence this sibling.
+ * managed since it was picked. It is null in every other case (a refused
+ * acting header, 403; "no cookie").
  *
- * A server-component render cannot delete the (client-owned) cookie, so the
- * layout hands `staleId` to ActingCustomerProvider, which clears it in the
- * browser (docs/architecture/account-data-loading.md, "Stale acting cookie").
+ * The cookie is only ever written after the backend accepted the id
+ * (selectActingCustomer), so a stale id is rare. A server-component render
+ * cannot delete it (read-only cookies): the render serves the caller's own
+ * scope and shows nobody as selected; the cookie is dropped by the next
+ * server action / route handler that reads it (clearStaleActingCookie,
+ * withActingRetry) or replaced by the next pick
+ * (docs/architecture/acting-customer.md).
  */
 export const getActingCustomerState = cache(resolveActingCustomerState)
 

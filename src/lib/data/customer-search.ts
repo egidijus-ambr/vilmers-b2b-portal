@@ -3,7 +3,6 @@
 import { sdk } from "@lib/config"
 import { canActForCustomers } from "@lib/util/roles"
 import { retrieveCustomer } from "./customer"
-import { getActingCustomer } from "./acting-customer"
 import type { SearchCustomerResult } from "@lib/furnisystems-sdk/modules/customer/types"
 import {
   mapV1ManagedCustomer,
@@ -85,25 +84,4 @@ export async function searchCustomersForSelector(args: {
       throw error instanceof Error ? error : new Error("customer search failed")
     },
   })
-}
-
-/**
- * Re-read the acting customer from the session cookie (same resolver the
- * layout uses for `initialActingCustomer`). Lets a client tab resync after
- * the selection changed in another tab, and hydrates a freshly picked
- * selector row (on v1 the row is slim). Agents/admins only; never writes the
- * cookie (beyond clearing a stale one, as the resolver already does).
- */
-export async function getActingCustomerForSelector(): Promise<
-  { ok: true; customer: SearchCustomerResult | null } | { ok: false }
-> {
-  try {
-    const me = await retrieveCustomer()
-    if (!me || !canActForCustomers(me)) return { ok: false }
-    const acting = await getActingCustomer()
-    return { ok: true, customer: (acting as SearchCustomerResult | null) ?? null }
-  } catch (error) {
-    console.error("[getActingCustomerForSelector] Failed to resolve acting customer:", error)
-    return { ok: false }
-  }
 }

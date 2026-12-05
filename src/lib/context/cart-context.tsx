@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react"
 import { FurnisystemsCart, FurnisystemsCartItem, AddCartItemInput } from "@lib/furnisystems-sdk/modules/cart/types"
 import { addCartItemAction, getActiveCartAction, removeCartItemAction, updateCartItemQuantityAction, updateCartItemReferenceAction, renameCartAction, setActiveCartAction, startNewCartAction } from "@lib/data/carts"
-import { CART_CHANGED, PaletteActionError } from "@lib/fabric-palettes/palette-error"
+import { ACTING_CUSTOMER_REQUIRED, CART_CHANGED, PaletteActionError } from "@lib/fabric-palettes/palette-error"
 import { useParams, useRouter } from "next/navigation"
 import { useActingCustomer } from "./acting-customer-context"
 
@@ -63,7 +63,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 const CART_ACTION_TIMEOUT_MS = 10_000
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { actingCustomer, resyncActingCustomer } = useActingCustomer()
+  const { actingCustomer, ordering } = useActingCustomer()
   const router = useRouter()
   const routeParams = useParams()
   const uiLanguage = (routeParams?.languageCode as string | undefined)?.toLowerCase()
@@ -112,17 +112,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           console.warn(
             `[CartContext] Active cart belongs to a different customer; ignoring (expected=${requestedFor}, got=${String(res.cart.customerId)})`
           )
-          // Resync the client's identity once per customer and reload: the
-          // [customerId] effect then fetches the right cart. The wrong cart is
-          // never stored, and `isLoading` stays true meanwhile.
+          // Re-render from the server once per customer: the layout
+          // re-resolves the acting customer (props), and the [customerId]
+          // effect then fetches the right cart. The wrong cart is never
+          // stored, and `isLoading` stays true meanwhile.
           if (driftHandledForRef.current !== requestedFor) {
             driftHandledForRef.current = requestedFor
-            try {
-              await resyncActingCustomer()
-            } catch {
-              // fall through to the refresh below
-            }
-            if (isStale()) return
             router.refresh()
             return
           }
@@ -143,7 +138,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         )
       }
     },
-    [resyncActingCustomer, router]
+    [router]
   )
 
   // Background refresh: replaces the cart in place once the response arrives
@@ -190,12 +185,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const resyncAfterCartChanged = useCallback(async () => {
     try {
-      const nextId = await resyncActingCustomer()
-      // Same customer (or end-customer / unreadable): only the active cart
-      // changed, and the [customerId] effect will not re-fire, so reload it.
-      // A different customer reloads via that effect; the stale closure here
-      // would only race it.
-      if (nextId === undefined || nextId === customerId) await refreshCart()
+      // The active cart changed on the server; the [customerId] effect will
+      // not re-fire for the same customer, so reload it. A different acting
+      // customer arrives with the refresh below (layout props) and reloads
+      // via that effect.
+      await refreshCart()
     } catch (error) {
       console.error("[CartContext] Failed to resync after cart change:", error)
     } finally {
@@ -203,7 +197,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       // reflects the previous customer.
       router.refresh()
     }
-  }, [resyncActingCustomer, customerId, refreshCart, router])
+  }, [refreshCart, router])
 
   /**
    * Cart id for a mutation. When no cart is confirmed yet but a customer is
@@ -229,6 +223,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback(async (input: AddCartItemInput) => {
     try {
+      // The ONE ordering rule (lib/util/ordering.ts): an agent / manager /
+      // admin with nobody selected has no cart to add to. Refused here with
+      // the same code the server action uses, never as "No active cart".
+      if (ordering.blockedBy === "select_customer") {
+        throw new PaletteActionError({
+          message: "Select a customer to order.",
+          code: ACTING_CUSTOMER_REQUIRED,
+        })
+      }
       const cartId = await resolveCartId()
       await runExclusive(async () => {
         const res = await addCartItemAction(cartId, {
@@ -248,7 +251,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       console.error("[CartContext] Failed to add item:", error)
       throw error
     }
-  }, [resolveCartId, refreshCart, resyncAfterCartChanged, uiLanguage, runExclusive])
+  }, [ordering.blockedBy, resolveCartId, refreshCart, resyncAfterCartChanged, uiLanguage, runExclusive])
 
   const updateItemQuantity = useCallback(async (cartItemId: number, quantity: number) => {
     // v1 addresses a line by its cart: /me/carts/:id/items/:itemId.

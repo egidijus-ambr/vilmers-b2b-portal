@@ -9,7 +9,13 @@ import {
   FurnisystemsCart,
 } from "@lib/furnisystems-sdk/modules/cart/types"
 import { getActingCustomer } from "./acting-customer"
-import { toActionError, type ActionError } from "@lib/fabric-palettes/palette-error"
+import { getSessionCustomer } from "./session-customer"
+import { resolveOrdering } from "@lib/util/ordering"
+import {
+  ACTING_CUSTOMER_REQUIRED,
+  toActionError,
+  type ActionError,
+} from "@lib/fabric-palettes/palette-error"
 import { actingCustomerIdForV1 } from "./v1-acting"
 import {
   runCartCall,
@@ -221,7 +227,23 @@ export const addCartItemAction = async (
     if (!validation.isValid) {
       return { ok: false, error: { message: AUTH_REQUIRED } }
     }
-    const customerId = await resolveActingCustomerId()
+    // The ONE ordering rule (lib/util/ordering.ts), re-checked here as
+    // defence in depth: the UI disables add-to-cart in this state already.
+    const [session, acting] = await Promise.all([
+      getSessionCustomer(),
+      getActingCustomer(),
+    ])
+    const ordering = resolveOrdering({ sessionCustomer: session, actingCustomer: acting })
+    if (ordering.blockedBy === "select_customer") {
+      return {
+        ok: false,
+        error: {
+          message: "Select a customer to order.",
+          code: ACTING_CUSTOMER_REQUIRED,
+        },
+      }
+    }
+    const customerId = acting?.id != null ? Number(acting.id) : null
     if (customerId == null) {
       return { ok: false, error: { message: AUTH_REQUIRED } }
     }

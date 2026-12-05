@@ -1,74 +1,114 @@
 import type { Page } from "@playwright/test"
 import { test, expect } from "../support/test"
-import { actingCookie, impersonate, pickCustomer } from "../support/browser"
+import { actingCookie, forgeActingCookie, impersonate, pageText, pickCustomer } from "../support/browser"
 import { clientNavigate } from "../support/recorders"
-import { configuratorUrl } from "../support/configurator"
+import { configuratorUrl, openConfigurator } from "../support/configurator"
 import { fixture } from "../support/fixture"
+import { queryE2eDb } from "../support/api"
+import { eur } from "../support/money"
 
 /**
  * Scenario 10 (test-server report 2026-12-05, "not a full select"): a STAFF
- * user impersonates an AGENT from saas-admin-ui, then picks one of the
- * agent's managed customers in the header selector.
+ * user impersonates an AGENT from saas-admin-ui and picks one of the agent's
+ * managed customers in the header selector.
  *
- * On test the backend refused every acting call of that session with 403
- * ACTING_NOT_ALLOWED (D8: no acting while impersonated) while the picker
- * listed the customer and showed it as selected: the configurator stayed in
- * the agent's own scope ("no palette") and a reload dropped the selection.
- *
- * The invariant checked here holds whatever the owner decides about D8:
- *   the selector NEVER shows a customer as selected unless the server serves
- *   that customer's scope (immediately after the pick and after a reload).
- * D8 kept   -> no picker for this session (no acting cookie written).
- * D8 lifted -> the pick takes effect: A's palettes, immediately and after reload.
+ * Before: the picker listed the customer, the backend refused every acting
+ * call of an impersonated session (403, D8), the portal kept showing the
+ * pick: "no palette", and the selection was gone after a reload.
+ * D8 was lifted (owner, 2026-12-05): the impersonated agent acts with
+ * exactly the agent's rights, and the pick is validated and served by the
+ * server (docs/architecture/acting-customer.md).
  */
 
-async function serverActingId(page: Page): Promise<number | null> {
-  const res = await page.request.get("/api/acting-customer")
-  if (!res.ok()) return null
-  const body = (await res.json()) as { customer?: { id?: number | string } | null }
-  return body.customer?.id != null ? Number(body.customer.id) : null
-}
-
-async function expectPaletteOfA(page: Page): Promise<void> {
-  const f = fixture()
+async function serverPaletteIdsOf(page: Page): Promise<string> {
   const panel = page.getByTestId("configurator-debug")
   await expect(panel).toBeVisible({ timeout: 30_000 })
   await panel.locator("summary").click()
-  await expect(panel).toContainText(`Palette IDs: ${f.palettes.p1}, ${f.palettes.p2}`, { timeout: 20_000 })
-  await expect(page.getByTestId("no-fabric-palette-warning")).toHaveCount(0)
+  await expect(panel).toContainText(/Palette IDs:/)
+  return panel.innerText()
 }
 
-test("scenario 10: impersonated agent: the selector never shows a customer the server does not serve", async ({ page }) => {
-  const f = fixture()
-  await impersonate(page, f.customers.agent)
+test.describe("scenario 10: staff impersonating an agent", () => {
+  test("picks a managed customer: its palettes immediately and after a reload", async ({ page }) => {
+    const f = fixture()
+    await impersonate(page, f.customers.agent)
+    await page.goto("/en/account/profile")
+    await expect(page.getByTestId("customer-selector")).toBeVisible({ timeout: 30_000 })
 
-  // the sub-header (callout + selector) is not rendered on the home page
-  await page.goto("/en/account/profile")
-  await page.waitForLoadState("networkidle")
-  // anchor: the header has rendered (so a missing selector is a real absence)
-  await expect(page.locator("header nav").first()).toBeVisible({ timeout: 30_000 })
+    await pickCustomer(page, f.customers.a)
 
-  const selector = page.getByTestId("customer-selector")
-  if ((await selector.count()) === 0) {
-    // The session may not act (D8 kept in the UI): no selection anywhere.
-    expect(await actingCookie(page.context())).toBeNull()
-    expect(await serverActingId(page)).toBeNull()
-    return
-  }
+    // Immediately (client navigation, no reload): A's palettes, no warning.
+    await clientNavigate(page, `${configuratorUrl()}?debug=true`)
+    expect(await serverPaletteIdsOf(page)).toContain(`Palette IDs: ${f.palettes.p1}, ${f.palettes.p2}`)
+    await expect(page.getByTestId("no-fabric-palette-warning")).toHaveCount(0)
+    await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-A")
 
-  await pickCustomer(page, f.customers.a)
-  await page.waitForLoadState("networkidle")
+    // After a full reload: still selected, still A's scope.
+    await page.reload()
+    expect(await serverPaletteIdsOf(page)).toContain(`Palette IDs: ${f.palettes.p1}, ${f.palettes.p2}`)
+    await expect(page.getByTestId("no-fabric-palette-warning")).toHaveCount(0)
+    await expect(page.getByTestId("customer-selector")).toContainText("E2E-CUSTOMER-A")
+  })
 
-  // The pick is what the server serves, not only what the client shows.
-  expect(await serverActingId(page), "server-side acting customer right after the pick").toBe(f.customers.a)
+  test("cannot act for a customer outside the agent's managed set (forged cookie)", async ({ page, context }) => {
+    const f = fixture()
+    await impersonate(page, f.customers.agent)
+    await forgeActingCookie(context, f.customers.c)
 
-  // Immediately (client navigation, no reload): A's palettes in the configurator.
-  await clientNavigate(page, `${configuratorUrl()}?debug=true`)
-  await expectPaletteOfA(page)
+    await openConfigurator(page)
+    // the agent's own (empty) scope: nothing of C's
+    await expect(page.getByTestId("no-fabric-palette-warning")).toBeVisible()
+    await expect(page.getByTestId("customer-selector")).not.toContainText("E2E-CUSTOMER-C")
+    for (const url of ["/en/cart", "/en/account/fabric-palettes"]) {
+      await page.goto(url)
+      const text = await pageText(page)
+      expect(text, url).not.toContain(f.fabricGroups.p3.name)
+      expect(text, url).not.toContain("E2E customer-c")
+    }
+  })
 
-  // After a full reload: still selected, still A's scope.
-  await page.reload()
-  await expectPaletteOfA(page)
-  await expect(page.getByTestId("customer-selector")).not.toHaveText(/select customer/i)
-  expect(await serverActingId(page), "server-side acting customer after reload").toBe(f.customers.a)
+  test("an order placed for a managed customer records staff + agent + customer", async ({ page }) => {
+    const f = fixture()
+    await impersonate(page, f.customers.agent)
+    await page.goto("/en/account/profile")
+    await pickCustomer(page, f.customers.d)
+    expect(await actingCookie(page.context())).toBe(String(f.customers.d))
+
+    // a STANDARD line into D's cart, then check out
+    await page.goto(`/en/products/${f.standard.permalink}`)
+    await expect(page.getByTestId("standard-price")).toHaveText(eur(f.standard.prices.l2))
+    await page.getByTestId("standard-add-to-cart").click()
+    await expect(page.getByText(/added to (your )?cart/i).first()).toBeVisible({ timeout: 20_000 })
+
+    await page.goto("/en/cart")
+    await page.getByTestId("proceed-to-checkout").click()
+    await page.waitForURL(/\/en\/checkout/)
+    await page.getByRole("button", { name: "Select an address" }).click()
+    await page.getByText("E2E Street d", { exact: false }).first().click()
+    await page.getByText("Customer", { exact: true }).first().click()
+    await page.getByRole("button", { name: "Place Order" }).click()
+    await page.waitForURL(/\/en\/account\/orders\/details\/.+/, { timeout: 60_000 })
+
+    const rows = await queryE2eDb<{ customerId: number; metadata: any }>(
+      `SELECT "customerId", metadata FROM "Order" WHERE "customerId" = $1 AND id NOT LIKE 'e2e-order-%'`,
+      [f.customers.d]
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0].metadata?.placedBy).toEqual({
+      staffId: f.staff.id,
+      actingCustomerId: f.customers.agent,
+      customerId: f.customers.d,
+    })
+    const audit = await queryE2eDb<{ actorRealm: string; actorId: number; onBehalfOf: number; meta: any }>(
+      `SELECT "actorRealm", "actorId", "onBehalfOf", meta FROM "AuditLog" WHERE action = 'order.create' AND "onBehalfOf" = $1`,
+      [f.customers.d]
+    )
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({ actorRealm: "staff", actorId: f.staff.id, onBehalfOf: f.customers.d })
+    expect(audit[0].meta?.actingChain).toEqual({
+      staffId: f.staff.id,
+      actingCustomerId: f.customers.agent,
+      customerId: f.customers.d,
+    })
+  })
 })

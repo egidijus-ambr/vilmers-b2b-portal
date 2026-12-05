@@ -15,7 +15,10 @@ import { getShopSettings } from "@lib/data/shop-settings"
 import { listMenuCategories } from "@lib/data/categories"
 import { normalizeLanguage } from "@lib/i18n/config"
 import { getFirstCategoryUrl } from "@lib/util/first-category-href"
-import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
+import {
+  ACTING_CUSTOMER_COOKIE,
+  clearedActingCookieOptions,
+} from "@lib/util/acting-customer-cookie"
 import { SHOW_ALL_PRODUCTS_COOKIE } from "@lib/util/show-all-products-cookie"
 import { v1SessionClient } from "@lib/v1-session/instance"
 import {
@@ -88,9 +91,8 @@ export async function exchangeImpersonationAction(
 
   const store = await cookies()
   const secure = process.env.NODE_ENV === "production"
-  for (const name of [ACTING_CUSTOMER_COOKIE, SHOW_ALL_PRODUCTS_COOKIE]) {
-    store.set(name, "", { path: "/", maxAge: 0, sameSite: "lax", secure })
-  }
+  store.set(ACTING_CUSTOMER_COOKIE, "", clearedActingCookieOptions())
+  store.set(SHOW_ALL_PRODUCTS_COOKIE, "", { path: "/", maxAge: 0, sameSite: "lax", secure })
   await removeCartId()
   // Clears it; a return-to left by the previous login is never honoured.
   await consumeReturnToCookie()

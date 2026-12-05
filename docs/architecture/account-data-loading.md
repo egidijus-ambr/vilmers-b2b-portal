@@ -135,18 +135,12 @@ the printed date is the user's own date.
 
 ## Stale acting cookie
 
-`actingCustomerId` is a plain client-written cookie; a server render cannot
-delete it (read-only cookies), so `withActingRetry` could only retry without
-the header, repeating the 404 + unscoped read on every render. Now
-`getActingCustomerState()` (`lib/data/acting-customer.ts`) reports `staleId`
-when the backend CONFIRMED the id unknown (v1 404 on GET /me with the header,
-or an empty GraphQL search; a 403 keeps the cookie). The `(main)` layout passes
-it to `ActingCustomerProvider`, which never presents that customer as selected
-(not even for one frame) and clears the cookie in the browser, only if it still
-holds that id. The render in flight already served the agent's own scope, so no
-refresh is needed (and none can loop). Rejected: middleware (needs a backend
-GET /me on every navigation) and a route handler / server action (a queue hop
-to delete a cookie the client owns).
+Superseded (2026-12-05) by `docs/architecture/acting-customer.md`: the cookie
+is httpOnly and written only by the validate-on-write server action
+`selectActingCustomer`, after the backend accepted the id. A customer that
+stops being managed later is a stale id: the render serves the caller's own
+scope and shows nobody as selected; the next server action / route handler
+that reads it (`withActingRetry`) drops it. There is no client-side clear.
 
 ## Prices-hidden logins
 
@@ -185,12 +179,10 @@ acting.
   purpose: `customer_account.is_prices_enabled`, `is_configurator_enabled`,
   `is_claims_enabled`, profile / e-mail, managers, the agent role.
 * The selector row is **slim** (v1 `/me/managed-customers` carries identity
-  only). It is marked `slim: true`; `actingHydrating` / `isHydrating` is true
-  until the full row (GET /me + header) replaces it, and consumers show a
-  loading state instead of "no palette". The full row arrives by two paths:
-  the layout's refreshed `initialActingCustomer` (adopted when it is the same
-  customer, `shouldAdoptServerActing`) and a retried `GET /api/acting-customer`
-  route handler. Hydration used to be a server action, which Next's action
-  queue discards when the pick's `router.push` / `router.refresh` runs.
+  only) and is display-only: a pick goes to the server
+  (`selectActingCustomer`), and the layout serves the full customer as a prop.
+  The client hydration (`actingHydrating`, `shouldAdoptServerActing`,
+  `/api/acting-customer` + retries) was removed on 2026-12-05; see
+  `docs/architecture/acting-customer.md`.
 * Verified by `pnpm verify:acting-scope` (portal) and
   `test/integration/api/v1/actingScope.integration.test.ts` (backend).

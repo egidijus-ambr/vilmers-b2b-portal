@@ -18,6 +18,7 @@ import TawkToChat from "@modules/common/components/tawk-to-chat"
 import { listMenuCategories } from "@lib/data/categories"
 import { getFirstCategoryUrl } from "@lib/util/first-category-href"
 import { canActForCustomers } from "@lib/util/roles"
+import { resolveOrdering } from "@lib/util/ordering"
 import { getActingCustomerState, isImpersonatedByManager } from "@lib/data/acting-customer"
 import {
   canShowAllProductsToggle,
@@ -57,11 +58,19 @@ export default async function PageLayout({
     customer ? "customer found" : "no customer"
   )
 
-  const [{ customer: acting, staleId: staleActingId }, impersonated] =
+  // The ONE resolution of "who am I acting for" for this request: the full
+  // customer (palettes, price lists, components, discount) from GET /me +
+  // X-Acting-Customer-Id. Client components only read it as props
+  // (docs/architecture/acting-customer.md).
+  const [{ customer: acting }, impersonated] =
     await Promise.all([
       getActingCustomerState(),
       isImpersonatedByManager(),
     ])
+
+  // May this request order (add to cart / check out)? One server-resolved
+  // answer for every entry point (lib/util/ordering.ts).
+  const ordering = resolveOrdering({ sessionCustomer: customer, actingCustomer: acting })
 
   const shopSettings = await getShopSettings()
   console.log(
@@ -149,7 +158,7 @@ export default async function PageLayout({
   return (
     <I18nOverridesProvider payload={overridesPayload}>
     <CustomerProvider customer={customer}>
-      <ActingCustomerProvider key={customer?.id ?? "guest"} initialActingCustomer={acting} staleActingId={staleActingId} isImpersonatedByManager={impersonated} landingHref={landingHref}>
+      <ActingCustomerProvider key={customer?.id ?? "guest"} actingCustomer={acting} ordering={ordering} isImpersonatedByManager={impersonated} landingHref={landingHref}>
         <ShopSettingsProvider initialShopSettings={shopSettings}>
           <CartProvider>
             <NewBadgeProvider days={newBadgeDays}>

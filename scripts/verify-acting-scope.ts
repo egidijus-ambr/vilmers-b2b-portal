@@ -6,16 +6,14 @@
 // furnisystems-backend test/integration/api/v1/actingScope.integration.test.ts.)
 // No test runner in this repo; run with: pnpm verify:acting-scope
 // Exits 0 when all cases pass, 1 otherwise.
-import {
-  isSlimActingRow,
-  resolveEffectiveCustomer,
-  shouldAdoptServerActing,
-} from "../src/lib/util/effective-customer"
+import { resolveEffectiveCustomer } from "../src/lib/util/effective-customer"
 import {
   mapV1ManagedCustomer,
   mapV1MeToActingCustomer,
 } from "../src/lib/furnisystems-sdk/modules/customer/v1-adapter"
 import { ACTING_ROLES, canActForCustomers } from "../src/lib/util/roles"
+import { parseActingCookie } from "../src/lib/util/acting-customer-cookie"
+import { resolveOrdering } from "../src/lib/util/ordering"
 import { orderPaletteIds } from "../src/lib/fabric-palettes/palette-order"
 
 let failures = 0
@@ -83,8 +81,8 @@ assert("group palettes of the target", full.customer_group?.fabric_palettes?.len
 }
 assert("price list of the target", full.price_listId === 11)
 assert("discount of the target", full.b2b_customer_discount === 12.5)
-assert("a hydrated row is not slim", !isSlimActingRow(full))
-assert("a selector row is slim", isSlimActingRow(slim))
+assert("a GET /me row is not a selector row", !(full as { slim?: boolean }).slim)
+assert("a selector row is flagged slim (display only)", slim.slim === true)
 assert("a selector row carries no commercial data", slim.fabric_palettes === undefined && slim.b2b_customer_discount === undefined)
 
 console.log("effective customer")
@@ -92,16 +90,11 @@ console.log("effective customer")
   const r = resolveEffectiveCustomer({ sessionCustomer: agent, actingCustomer: full })
   assert("agent acting: the acting customer", r.customer === full)
   assert("agent acting: isActing", r.isActing)
-  assert("agent acting: not hydrating", !r.isHydrating)
   assert("agent acting: never the agent's own palettes", (r.customer as any).fabric_palettes.length === 2)
 }
 {
-  const r = resolveEffectiveCustomer({ sessionCustomer: agent, actingCustomer: slim })
-  assert("agent acting, row still slim: hydrating (never 'no palette')", r.isHydrating && r.isActing)
-}
-{
   const r = resolveEffectiveCustomer({ sessionCustomer: agent, actingCustomer: null })
-  assert("agent, nobody selected: the agent's own scope", r.customer === agent && !r.isActing && !r.isHydrating)
+  assert("agent, nobody selected: the agent's own scope", r.customer === agent && !r.isActing)
 }
 {
   const r = resolveEffectiveCustomer({ sessionCustomer: endCustomer, actingCustomer: full })
@@ -113,7 +106,7 @@ console.log("effective customer")
 }
 {
   const r = resolveEffectiveCustomer({ sessionCustomer: agent, actingCustomer: { ...full, id: 1 } })
-  assert("acting as oneself: not acting", !r.isActing && !r.isHydrating)
+  assert("acting as oneself: not acting", !r.isActing)
 }
 {
   const r = resolveEffectiveCustomer({ sessionCustomer: null, actingCustomer: full })
@@ -132,12 +125,41 @@ for (const role of ["customer", "b2b_customer", "", null, undefined]) {
 }
 assert("no customer may not act", !canActForCustomers(null))
 
-console.log("adopting the server-resolved acting customer (after router.refresh)")
-assert("slim -> hydrated, same customer: adopt", shouldAdoptServerActing(slim, full))
-assert("hydrated -> hydrated: keep (no re-render)", !shouldAdoptServerActing(full, { ...full }))
-assert("a different customer never overwrites a newer pick", !shouldAdoptServerActing({ ...slim, id: 43 }, full))
-assert("an incoming slim row is never adopted", !shouldAdoptServerActing(slim, slim))
-assert("nothing selected: nothing to adopt", !shouldAdoptServerActing(null, full) && !shouldAdoptServerActing(slim, null))
+console.log("the backend capability decides; the role list is only the fallback")
+assert("capability true wins over a customer role", canActForCustomers({ role: "customer", can_act_for_customers: true }))
+assert("capability false wins over an agent role", !canActForCustomers({ role: "agent", can_act_for_customers: false }))
+assert("capability null: role fallback", canActForCustomers({ role: "agent", can_act_for_customers: null }))
+{
+  const r = resolveEffectiveCustomer({
+    sessionCustomer: { ...agent, can_act_for_customers: false },
+    actingCustomer: full,
+  })
+  assert("a session the backend refuses never shows an acting customer", r.customer !== full && !r.isActing)
+}
+
+console.log("acting cookie values")
+assert("a plain id", parseActingCookie("42") === 42)
+for (const v of ["", "0", "-1", "042", "4.2", "1e3", "abc", "2147483648", "42 ", undefined, null]) {
+  assert(`rejects ${JSON.stringify(v)}`, parseActingCookie(v as string | null | undefined) === null)
+}
+
+console.log("ordering (lib/util/ordering.ts)")
+assert("guest cannot order", resolveOrdering({ sessionCustomer: null, actingCustomer: null }).blockedBy === "guest")
+assert("end-customer orders for itself", resolveOrdering({ sessionCustomer: endCustomer, actingCustomer: null }).canOrder)
+assert(
+  "agent with nobody selected: select a customer",
+  resolveOrdering({ sessionCustomer: agent, actingCustomer: null }).blockedBy === "select_customer"
+)
+assert(
+  "impersonated agent (capability true) with nobody selected: select a customer",
+  resolveOrdering({ sessionCustomer: { ...agent, can_act_for_customers: true }, actingCustomer: null }).blockedBy ===
+    "select_customer"
+)
+assert("agent acting for a customer: may order", resolveOrdering({ sessionCustomer: agent, actingCustomer: full }).canOrder)
+assert(
+  "agent 'acting' as itself: still select a customer",
+  resolveOrdering({ sessionCustomer: agent, actingCustomer: { id: agent.id } }).blockedBy === "select_customer"
+)
 
 if (failures > 0) {
   console.log(`\n${failures} failure(s)`)

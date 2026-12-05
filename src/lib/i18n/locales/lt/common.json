@@ -96,5 +96,10 @@
   "order-buyer-not-authorized": "Užsakymo pateikti nepavyko, nes nepasirinktas tinkamas klientas. Pasirinkite klientą, turintį kliento kodą, ir bandykite dar kartą.",
   "cart-changed-in-another-tab": "Pasirinktas klientas arba krepšelis buvo pakeistas kitame skirtuke. Puslapis atnaujintas — patikrinkite ir bandykite dar kartą.",
   "new": "Naujiena",
-  "new-products": "Nauji produktai"
+  "new-products": "Nauji produktai",
+  "acting-select-not-allowed": "Negalite veikti šio kliento vardu.",
+  "acting-select-not-found": "Šis klientas nebepasiekiamas.",
+  "acting-select-failed": "Nepavyko pasirinkti kliento. Bandykite dar kartą.",
+  "select-customer-to-order": "Pasirinkite klientą, kad galėtumėte užsakyti.",
+  "select-customer-open-picker": "Pasirinkti klientą"
 }

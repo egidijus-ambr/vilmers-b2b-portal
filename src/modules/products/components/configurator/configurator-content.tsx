@@ -75,7 +75,7 @@ const ConfiguratorContent = ({
   const { actingCustomer, isImpersonatedByManager } = useActingCustomer()
   // The customer in scope (acting customer for an agent / admin, else the
   // login): its price list, palettes, components and tags drive the page.
-  const { customer: effectiveCustomer, isHydrating: customerHydrating } = useEffectiveCustomer()
+  const { customer: effectiveCustomer } = useEffectiveCustomer()
   const customer = effectiveCustomer as any
   const { addItem, items } = useCart()
   const paletteIds = useCustomerPaletteIds()
@@ -96,7 +96,7 @@ const ConfiguratorContent = ({
   // Load data on-demand when modal opens.
   // Pass customer.additional_components so mandatory picks are pre-seeded into
   // state before useDynamicGroups runs its default-selection logic.
-  const priceListId = useConfiguratorData(productContainerId, actingCustomerKey, languageCode, isOpen && !customerHydrating, customer?.additional_components)
+  const priceListId = useConfiguratorData(productContainerId, actingCustomerKey, languageCode, isOpen, customer?.additional_components)
 
   // "Is this component priced for the customer" matches any of the
   // customer's lists (direct + group). With no assigned list the server fell
@@ -664,7 +664,7 @@ const ConfiguratorContent = ({
               <p className="text-sm text-gray-500">
                 {t("sofa-modules-intro")}
               </p>
-              {paletteIds.length === 0 && !customerHydrating && (
+              {paletteIds.length === 0 && (
                 <div
                   className="bg-amber-50 border border-amber-200 rounded-md p-3"
                   data-testid="no-fabric-palette-warning"
