@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useParams } from "next/navigation"
 import PageContent from "@modules/common/components/page-content"
 import PageHeader from "@modules/common/components/page-header"
