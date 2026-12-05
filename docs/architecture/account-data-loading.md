@@ -16,10 +16,15 @@ queue and are designed for mutations. Two consequences:
 
 Observed: after checkout the full load of `/account/orders/details/<id>?placed=1`
 ran the account layout's two actions, then the page's `retrieveOrder` (2-3x),
-then a router `_rsc` GET triggered by the `?placed=1` strip; the action was
-discarded. Replacing `router.replace` with `history.replaceState` did not help
-(Next patches `history.replaceState` and still syncs the router; the global
-`CartProvider`'s mount-time `getActiveCartAction` is also queued on every page).
+then a router `_rsc` GET; the action was discarded. Replacing `router.replace`
+with `history.replaceState` did not help. The trace does not prove which caller
+issued the `_rsc` fetch: candidates are Next syncing the router after the
+patched `history.replaceState`, and the `router.refresh()` callers that can fire
+at load under impersonation (`CartProvider` drift resync,
+`ActingCustomerProvider` hydration), all while the global `CartProvider`'s
+mount-time `getActiveCartAction` is also queued. The design does not depend on
+the answer: no page read is a server action any more, so nothing a refresh or
+navigation does can leave a page spinning.
 
 ## Findings (before)
 
@@ -82,7 +87,7 @@ account pages too, which replaces the old `actingCustomerId` effect dependency.
 `searchParams.placed` is read on the server and passed as `initialPlaced`; the
 dismissal is local state. **The param is left in the URL.** Any URL rewrite
 goes through Next's router bookkeeping (`history.replaceState` is patched and
-re-syncs `useSearchParams`, and the `_rsc` re-fetch in the trace followed it),
+re-syncs `useSearchParams`),
 and with reads now server-side there is nothing to gain from stripping.
 Trade-off: reloading the page shows the banner again. If that is unwanted, add a
 `<StripPlacedParam/>` client effect that calls `history.replaceState` in
@@ -109,3 +114,14 @@ Deliberately left:
   a user-initiated one-shot, followed by a full navigation) stay actions.
 * Dead code kept: `getLoginPage` / `retrieveCustomer` in `lib/data/customer.ts`
   (`retrieveCustomer` is still used by `getSessionCustomer`).
+
+## SSR consequences (new with this change)
+
+The old client layout rendered only a spinner on the server, so the account
+client components were never server-rendered. They are now. Render bodies were
+audited for browser globals (none: `window`/`document` uses are in handlers and
+effects). Date formatting used the host locale/zone and would mismatch on
+hydration, so tables and order details use `lib/util/format-date.ts` (UI-language
+locale, fixed UTC zone): a deliberate display change from browser locale to UI
+language. `offer-client.tsx` still formats "today" with the host zone (only
+differs near midnight).

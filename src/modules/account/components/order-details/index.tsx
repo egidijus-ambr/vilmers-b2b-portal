@@ -12,6 +12,7 @@ import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
 import { isAgentOrAdmin } from "@lib/util/roles"
 import { Store } from "lucide-react"
 import { features } from "@lib/features"
+import { formatDate as formatDateUtil } from "@lib/util/format-date"
 
 interface OrderDetailsProps {
   order: OrderDetail
@@ -34,16 +35,12 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
   // Check if user is an agent or admin
   const isAgent = isAgentOrAdmin(customer)
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(
-      localeMap[language] || "en-GB",
-      {
-        day: "numeric",
-        month: "numeric",
-        year: "numeric",
-      }
-    )
-  }
+  const formatDate = (dateString: string) =>
+    formatDateUtil(dateString, language, {
+      day: "numeric",
+      month: "numeric",
+      year: "numeric",
+    })
 
   const getCarrierName = (): string => {
     if (!order.order_items_detail?.length) return "-"

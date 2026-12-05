@@ -3,7 +3,8 @@
 import React, { useState, useTransition } from "react"
 import { useRouter, useParams } from "next/navigation"
 import { Heading } from "@medusajs/ui"
-import { useTranslations } from "@lib/i18n"
+import { useTranslations, useI18n } from "@lib/i18n"
+import { formatDate as formatDateUtil } from "@lib/util/format-date"
 import { useCart } from "@lib/context/cart-context"
 import { CartSummary } from "@lib/furnisystems-sdk/modules/cart/types"
 import { renameCartAction, deleteCartAction } from "@lib/data/carts"
@@ -24,6 +25,7 @@ type CartsTableProps = {
 
 const CartsTable = ({ carts, hideTitle = false }: CartsTableProps) => {
   const { t } = useTranslations("account")
+  const { language } = useI18n()
   const router = useRouter()
   const params = useParams()
   const languageCode = params?.languageCode as string
@@ -179,7 +181,7 @@ const CartsTable = ({ carts, hideTitle = false }: CartsTableProps) => {
     }
   }
 
-  const formatDate = (value: string) => new Date(value).toLocaleDateString()
+  const formatDate = (value: string) => formatDateUtil(value, language)
 
   const cartName = (cart: CartSummary) =>
     cart.name ? (

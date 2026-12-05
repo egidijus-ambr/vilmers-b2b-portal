@@ -18,6 +18,7 @@ import {
 import SearchInput from "@modules/common/components/search-input"
 import TablePagination from "@modules/common/components/table-pagination"
 import { features } from "@lib/features"
+import { formatDate } from "@lib/util/format-date"
 import {
   OrdersPageState,
   toOrdersPageState,
@@ -259,7 +260,7 @@ const OrdersTable = ({
                     {order.display_id || order.id.slice(-8)}
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5">
-                    {new Date(order.created_at).toLocaleDateString()}
+                    {formatDate(order.created_at, language)}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -289,9 +290,7 @@ const OrdersTable = ({
                   </span>
                   <span className="text-sm text-dark-blue font-medium">
                     {order.confirmed_delivery_date
-                      ? new Date(
-                          order.confirmed_delivery_date
-                        ).toLocaleDateString()
+                      ? formatDate(order.confirmed_delivery_date, language)
                       : "-"}
                   </span>
                 </div>
@@ -443,7 +442,7 @@ const OrdersTable = ({
                       {order.display_id || order.id.slice(-8)}
                     </div>
                     <div className="text-gray-600 text-xs mt-1">
-                      {new Date(order.created_at).toLocaleDateString()}
+                      {formatDate(order.created_at, language)}
                     </div>
                   </td>
 
@@ -502,9 +501,7 @@ const OrdersTable = ({
 
                   <td className="hidden lg:table-cell px-2 md:px-4 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-900">
                     {order.confirmed_delivery_date
-                      ? new Date(
-                          order.confirmed_delivery_date
-                        ).toLocaleDateString()
+                      ? formatDate(order.confirmed_delivery_date, language)
                       : "-"}
                   </td>
                   <td className="hidden sm:table-cell px-2 md:px-4 py-3 md:py-4 whitespace-nowrap text-xs md:text-sm text-gray-900">
