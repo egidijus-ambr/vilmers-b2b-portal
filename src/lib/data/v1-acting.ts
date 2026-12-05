@@ -11,7 +11,7 @@ import "server-only"
  * getMe is only consulted when the cookie is set.
  */
 import { cookies } from "next/headers"
-import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
+import { clearActingCookie } from "@lib/util/acting-customer-cookie"
 import { canActForCustomers } from "@lib/util/roles"
 import { getActingCustomerId } from "./acting-customer"
 import { getSessionCustomer } from "./session-customer"
@@ -34,8 +34,7 @@ export async function actingCustomerIdForV1(): Promise<number | null> {
  * (read-only cookies); callers (withActingRetry) ignore that.
  */
 export async function dropActingCookie(): Promise<void> {
-  const store = await cookies()
-  store.delete(ACTING_CUSTOMER_COOKIE)
+  clearActingCookie(await cookies())
 }
 
 /**

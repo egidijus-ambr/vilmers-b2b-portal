@@ -5,6 +5,7 @@ import { cookies } from "next/headers"
 import { sdk } from "@lib/config"
 import {
   ACTING_CUSTOMER_COOKIE,
+  clearActingCookie,
   parseActingCookie,
 } from "@lib/util/acting-customer-cookie"
 import { canActForCustomers } from "@lib/util/roles"
@@ -70,20 +71,16 @@ export async function getActingCustomer(): Promise<any | null> {
 }
 
 /**
- * getActingCustomer plus the staleness signal.
+ * getActingCustomer, memoised per request (React `cache`).
  *
- * `staleId` is the acting-cookie id the backend CONFIRMED unknown (v1 404 /
- * empty GraphQL search): the customer no longer exists or is no longer
- * managed since it was picked. It is null in every other case (a refused
- * acting header, 403; "no cookie").
- *
- * The cookie is only ever written after the backend accepted the id
- * (selectActingCustomer), so a stale id is rare. A server-component render
- * cannot delete it (read-only cookies): the render serves the caller's own
- * scope and shows nobody as selected; the cookie is dropped by the next
- * server action / route handler that reads it (clearStaleActingCookie,
- * withActingRetry) or replaced by the next pick
- * (docs/architecture/acting-customer.md).
+ * A stale acting cookie (the backend CONFIRMED the id unknown: v1 404 /
+ * empty GraphQL search) resolves to `customer: null`. The cookie is only
+ * ever written after the backend accepted the id (selectActingCustomer), so
+ * a stale id is rare. A server-component render cannot delete it (read-only
+ * cookies): the render serves the caller's own scope and shows nobody as
+ * selected; the cookie is dropped by the next server action / route handler
+ * that reads it (tryClearActingCookie, withActingRetry) or replaced by the
+ * next pick (docs/architecture/acting-customer.md).
  */
 export const getActingCustomerState = cache(resolveActingCustomerState)
 
@@ -99,18 +96,15 @@ export const getActingCustomerState = cache(resolveActingCustomerState)
  */
 async function resolveActingCustomerState(): Promise<{
   customer: any | null
-  staleId: number | null
 }> {
   const me = await getSessionCustomer()
-  if (!me) return { customer: null, staleId: null }
+  if (!me) return { customer: null }
 
   // End-customers and any other non-elevated role just see themselves.
-  if (!canActForCustomers(me)) return { customer: me, staleId: null }
+  if (!canActForCustomers(me)) return { customer: me }
 
   const storedId = await getActingCustomerId()
-  if (storedId == null) return { customer: null, staleId: null }
-
-  let staleId: number | null = null
+  if (storedId == null) return { customer: null }
 
   const customer = await runIdentityCall<any | null>("getActingCustomer", {
     // GET /me + X-Acting-Customer-Id: the backend checks that this agent /
@@ -128,19 +122,14 @@ async function resolveActingCustomerState(): Promise<{
         return mapV1MeToActingCustomer(await v1GetMeActing(bearer, storedId))
       } catch (error) {
         if (isV1ProblemError(error) && error.status === 404) {
-          staleId = storedId
-          await clearStaleActingCookie()
+          await tryClearActingCookie()
           return null
         }
         if (isV1ProblemError(error) && error.status === 403) return null
         throw error
       }
     },
-    graphql: async () => {
-      const found = await actingCustomerGraphql(storedId)
-      if (!found) staleId = storedId
-      return found
-    },
+    graphql: () => actingCustomerGraphql(storedId),
     guest: () => null,
     onError: (error) => {
       throw error instanceof Error
@@ -149,16 +138,21 @@ async function resolveActingCustomerState(): Promise<{
     },
   })
 
-  return { customer, staleId }
+  return { customer }
 }
 
-async function clearStaleActingCookie(): Promise<void> {
+/**
+ * Deletes a stale acting cookie where cookies are writable (server action /
+ * route handler). `cookies()` is read-only inside Server Components in
+ * Next.js 15 and throws when mutated: there the render degrades to a simple
+ * `null` and the cookie stays until the next action that reads it or the
+ * next pick overwrites it.
+ */
+async function tryClearActingCookie(): Promise<void> {
   try {
-    const cookieStore = await cookies()
-    cookieStore.delete(ACTING_CUSTOMER_COOKIE)
+    clearActingCookie(await cookies())
   } catch {
-    // Not in a mutating cookie context (server-component render): the
-    // provider clears it in the browser from the `staleId` signal.
+    // Ignored: not in a mutating cookie context.
   }
 }
 
@@ -167,17 +161,7 @@ async function actingCustomerGraphql(storedId: number): Promise<any | null> {
   const results = await sdk.customer.searchCustomers({ ids: [storedId] })
   if (results.length === 0) {
     // Cookie points at a customer that no longer matches; try to clear it.
-    // `cookies()` is read-only inside Server Components in Next.js 15 and
-    // throws when mutated outside a Server Action / Route Handler. Wrap the
-    // delete so a stale cookie in a server-component context degrades to a
-    // simple `null` for this render. The next client-driven selector action
-    // will reliably overwrite the cookie.
-    try {
-      const cookieStore = await cookies()
-      cookieStore.delete(ACTING_CUSTOMER_COOKIE)
-    } catch {
-      // Ignored: not in a mutating cookie context.
-    }
+    await tryClearActingCookie()
     return null
   }
 
