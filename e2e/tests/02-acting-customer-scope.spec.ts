@@ -77,3 +77,16 @@ for (const role of ["agent", "manager"] as const) {
     })
   })
 }
+
+/**
+ * Scenario 5, second half: a role written "Manager" (capital M). The portal
+ * compares roles case-insensitively (src/lib/util/roles.ts, pinned by
+ * verify:acting-scope), but `Customer.role` is a Postgres enum
+ * (customer | manager | b2b_customer | agent | admin: prisma migrations
+ * 20240408072910, 20250717101513, 20251008091458), so a login with the
+ * capitalised value cannot exist in a migrated database and cannot be seeded.
+ * Skipped on purpose, visibly, in every run.
+ */
+test.skip('scenario 5: a role stored as "Manager" (capitalised) acts like "manager"', async () => {
+  // not seedable: CustomerRole has no "Manager" label
+})

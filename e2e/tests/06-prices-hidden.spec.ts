@@ -2,6 +2,7 @@ import { test, expect } from "../support/test"
 import { loginAs, pageText } from "../support/browser"
 import { fixture } from "../support/fixture"
 import { amountPatterns } from "../support/money"
+import { collectBodies } from "../support/recorders"
 
 /**
  * Scenario 8: a login with is_prices_enabled = false (customer H) sees no
@@ -18,19 +19,7 @@ test("scenario 8: a prices-hidden login gets no amount in text or payload", asyn
     { label: "cart line after 10% discount (rounded)", amount: Math.round(f.carts.h.price * 0.9 * 100) / 100 },
   ]
 
-  const bodies: { where: string; body: string }[] = []
-  page.on("response", async (response) => {
-    const type = response.request().resourceType()
-    if (!["document", "fetch", "xhr"].includes(type)) return
-    try {
-      bodies.push({
-        where: `${response.request().method()} ${response.url().replace(/^https?:\/\/[^/]+/, "")}`,
-        body: await response.text(),
-      })
-    } catch {
-      /* redirect / no body */
-    }
-  })
+  const bodies = collectBodies(page)
 
   await loginAs(page, "h")
 
@@ -52,6 +41,10 @@ test("scenario 8: a prices-hidden login gets no amount in text or payload", asyn
   await visit("/en/cart", () => expect(page.getByTestId("cart-summary")).toBeVisible())
   await visit(`/en/account/carts/details/${f.carts.h.id}/offer`, () => expect(page.locator("body")).toContainText(/offer/i))
 
+  // the collector itself works: documents and RSC / action replies were read
+  expect(bodies.filter((b) => b.where.startsWith("GET /en/account/orders/details")).length).toBeGreaterThan(0)
+  expect(bodies.some((b) => b.body.includes("self.__next_f.push"))).toBe(true)
+
   const leaks: string[] = []
   for (const { where, body } of bodies) {
     for (const s of secrets) {
@@ -70,6 +63,7 @@ test("scenario 8: a prices-hidden login gets no amount in text or payload", asyn
  */
 test("scenario 8 control: the detector finds the amounts of a login with prices on", async ({ page }) => {
   const f = fixture()
+  const bodies = collectBodies(page)
   await loginAs(page, "a")
   await page.goto(`/en/account/orders/details/${f.orders.a.id}`)
   await expect(page.locator('[data-testid="order-total"]:visible')).toBeVisible()
@@ -80,4 +74,8 @@ test("scenario 8 control: the detector finds the amounts of a login with prices 
   await expect(page.getByTestId("cart-summary")).toBeVisible()
   const cartText = await pageText(page)
   expect(amountPatterns(f.amounts.discountedL1).some((re) => re.test(cartText))).toBe(true)
+
+  // ... and the body collector sees them in the served payloads too (HTML / RSC)
+  const leaking = bodies.filter(({ body }) => amountPatterns(f.orders.a.total).some((re) => re.test(body)))
+  expect(leaking.length, "A's order total should be in at least one captured payload").toBeGreaterThan(0)
 })

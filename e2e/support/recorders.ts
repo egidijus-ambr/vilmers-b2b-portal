@@ -65,7 +65,9 @@ export async function installRecorder(page: Page, markers: Marker[]): Promise<Re
       if (found) {
         const at = typeof m === "string" ? body.indexOf(m) : 0
         const request = response.request()
-        const action = request.headers()["next-action"] ? ` [server action ${request.headers()["next-action"].slice(0, 8)}]` : ""
+        const sent = await request.allHeaders().catch(() => ({}) as Record<string, string>)
+        const acting = /(?:^|; )actingCustomerId=([^;]*)/.exec(sent["cookie"] ?? "")?.[1] ?? "none"
+        const action = sent["next-action"] ? ` [server action ${sent["next-action"].slice(0, 8)}, actingCustomerId cookie sent=${acting}]` : ` [actingCustomerId cookie sent=${acting}]`
         hits.push(
           `${label(m)} in ${request.method()} ${response.url().replace(/^https?:\/\/[^/]+/, "")}${action}: ...${body.slice(Math.max(0, at - 120), at + 160).replace(/\s+/g, " ")}...`
         )
@@ -93,4 +95,27 @@ export async function clientNavigate(page: Page, url: string): Promise<void> {
     ;(window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push(u)
   }, url)
   await page.waitForURL(`**${url}`)
+}
+
+/**
+ * Collects the body of every document / fetch / xhr response (HTML with its
+ * inline RSC flight data, RSC payloads, server-action replies). `captured`
+ * counts the bodies that could be read, so a test can prove its own collector
+ * works before it relies on "nothing found".
+ */
+export function collectBodies(page: Page) {
+  const bodies: { where: string; body: string }[] = []
+  page.on("response", async (response) => {
+    const type = response.request().resourceType()
+    if (!["document", "fetch", "xhr"].includes(type)) return
+    try {
+      bodies.push({
+        where: `${response.request().method()} ${response.url().replace(/^https?:\/\/[^/]+/, "")}`,
+        body: await response.text(),
+      })
+    } catch {
+      /* redirect / no body */
+    }
+  })
+  return bodies
 }

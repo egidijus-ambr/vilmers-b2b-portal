@@ -87,15 +87,36 @@ in by magic link only; there are no customer passwords.
 | Spec | Scenario |
 |---|---|
 | `01-agent-own-scope` | 1 agent with no scope: own scope, checkout blocked until a customer is picked; 4 clearing the selection |
-| `02-acting-customer-scope` | 2 agent picks A, 5 manager picks A: configurator, palette picker, L1 prices, 10 % discount (module cards, price footer, cart summary, offer), palettes page |
+| `02-acting-customer-scope` | 2 agent picks A, 5 manager picks A (+ a visible skip for "Manager"): configurator, palette picker, L1 prices, 10 % discount (module cards, price footer, cart summary, offer), palettes page |
 | `03-switch-customer` | 3 A -> B: everything switches, reload keeps B, no flash of A / agent data (DOM observer + response scan) |
-| `04-forged-acting-cookie` | 6 agent forges the cookie to an unmanaged customer: none of C's data |
+| `04-forged-acting-cookie` | 6 agent forges the cookie to an unmanaged customer: none of C's data (+ a control: a forged cookie for a managed customer IS honoured) |
 | `05-impersonation` | 7 admin impersonation of A: A's scope, cart and orders |
-| `06-prices-hidden` | 8 prices-hidden login: no amount in text or in HTML / RSC / fetch payloads |
+| `06-prices-hidden` | 8 prices-hidden login: no amount in text or in HTML / RSC / fetch payloads (+ a control proving the detector finds the amounts of a prices-on login in text and payloads) |
 | `99-checkout-as-agent` | 9 checkout as agent acting for A (runs last, consumes A's cart) |
 
 Tests run serially (`workers: 1`) on one stack; each test logs in on its own
-fresh browser context.
+fresh browser context and sends its own `X-Real-IP` (as nginx does in production),
+so the backend's per-IP limits apply per test instead of to the portal server.
+
+Known limits of the suite, on purpose:
+
+* **Market** (scenario 2): the catalogue builder is not driven. The market of the
+  effective customer is read from the configurator's `?debug=true` panel
+  (`Customer components: market: ...`), which shows the same
+  `useEffectiveCustomer()` components that `getCustomerMarket` reads. Price list
+  id and palette ids are asserted there as well.
+* **"Manager" (capitalised)** (scenario 5): `Customer.role` is a Postgres enum
+  without that label, so the login cannot be seeded; the spec carries a visible
+  `test.skip`. The case-insensitive comparison itself is pinned by
+  `pnpm verify:acting-scope`.
+* **Switch transition** (scenario 3): responses served while the switch settles
+  are reported as an `observed-during-switch` annotation, not failed. Today the
+  cart server action can answer with the previous customer's cart because it
+  was sent with the old `actingCustomerId` cookie; the client drops it
+  (`CartProvider` drift guard) and never renders it. Everything after the switch
+  (client navigation, reload) must be clean, on screen and in every response.
+* The `verify:*` scripts need `sucrase`, which is not a declared dependency
+  (it arrives transitively with an npm install); the e2e suite does not.
 
 ## Adding a scenario
 
