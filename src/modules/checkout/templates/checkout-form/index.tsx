@@ -36,12 +36,12 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
   const languageCode = params.languageCode as string
   const { cart, refreshCart } = useCart()
   const { t: tc } = useTranslations("common")
-  const { actingCustomer: customer, isAgentOrAdmin } = useActingCustomer() as {
+  const { actingCustomer: customer, canActForCustomers } = useActingCustomer() as {
     actingCustomer: any
-    isAgentOrAdmin: boolean
+    canActForCustomers: boolean
   }
   // Agents/admins must act for a customer that has an account code.
-  const needsActingCustomer = isAgentOrAdmin && !customer?.account_code
+  const needsActingCustomer = canActForCustomers && !customer?.account_code
 
   const [addresses, setAddresses] = useState<Address[]>([])
   const [addressData, setAddressData] = useState<AddressFormData | null>(null)

@@ -9,7 +9,7 @@ import ProductItemsTable from "@modules/common/components/product-items-table"
 import { orderDetailItemToProductItemRow } from "@modules/common/components/product-items-table/mappers"
 import InfoRow from "@modules/common/components/info-row"
 import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { Store } from "lucide-react"
 import { features } from "@lib/features"
 import { formatDate as formatDateUtil } from "@lib/util/format-date"
@@ -33,7 +33,7 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
   const { customer } = useCustomer()
 
   // Check if user is an agent or admin
-  const isAgent = isAgentOrAdmin(customer)
+  const isAgent = canActForCustomers(customer)
 
   const formatDate = (dateString: string) =>
     formatDateUtil(dateString, language, {

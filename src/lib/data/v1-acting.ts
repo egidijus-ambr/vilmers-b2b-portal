@@ -6,14 +6,13 @@ import "server-only"
  * the session customer (getSessionCustomer, i.e. GET /me without the header,
  * or GraphQL getMe on a legacy session) is agent or admin.
  *
- * That is today's portal rule (src/lib/util/roles.ts isAgentOrAdmin), kept on
- * purpose: the backend also lets `manager` act (D9, src/auth/scopes.ts
- * ACTING_ROLES), the portal does not yet. getMe is only consulted when the
- * cookie is set.
+ * The role rule is src/lib/util/roles.ts canActForCustomers (agent, manager,
+ * admin, case-insensitive: the backend's ACTING_ROLES, src/auth/scopes.ts).
+ * getMe is only consulted when the cookie is set.
  */
 import { cookies } from "next/headers"
 import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { getActingCustomerId } from "./acting-customer"
 import { getSessionCustomer } from "./session-customer"
 import { dropActingIfConfirmedStale } from "@lib/furnisystems-sdk/client/v1-data"
@@ -24,7 +23,7 @@ export async function actingCustomerIdForV1(): Promise<number | null> {
   if (id == null || id <= 0) return null
   try {
     const me = await getSessionCustomer()
-    return isAgentOrAdmin(me) ? id : null
+    return canActForCustomers(me) ? id : null
   } catch {
     return null
   }

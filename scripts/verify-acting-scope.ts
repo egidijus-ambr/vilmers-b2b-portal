@@ -15,6 +15,7 @@ import {
   mapV1ManagedCustomer,
   mapV1MeToActingCustomer,
 } from "../src/lib/furnisystems-sdk/modules/customer/v1-adapter"
+import { ACTING_ROLES, canActForCustomers } from "../src/lib/util/roles"
 import { orderPaletteIds } from "../src/lib/fabric-palettes/palette-order"
 
 let failures = 0
@@ -118,6 +119,18 @@ console.log("effective customer")
   const r = resolveEffectiveCustomer({ sessionCustomer: null, actingCustomer: full })
   assert("guest: nobody", r.customer === null)
 }
+
+console.log("acting roles: the backend's ACTING_ROLES (agent, manager, admin), case-insensitive")
+assert("the shared list", JSON.stringify([...ACTING_ROLES]) === '["agent","manager","admin"]')
+for (const role of ["agent", "manager", "admin", "Manager", " MANAGER ", "Agent", "ADMIN"]) {
+  assert(`role ${JSON.stringify(role)} may act`, canActForCustomers({ role }))
+  const r = resolveEffectiveCustomer({ sessionCustomer: { ...agent, role }, actingCustomer: full })
+  assert(`role ${JSON.stringify(role)}: effective customer is the acting one`, r.customer === full && r.isActing)
+}
+for (const role of ["customer", "b2b_customer", "", null, undefined]) {
+  assert(`role ${JSON.stringify(role)} may not act`, !canActForCustomers({ role }))
+}
+assert("no customer may not act", !canActForCustomers(null))
 
 console.log("adopting the server-resolved acting customer (after router.refresh)")
 assert("slim -> hydrated, same customer: adopt", shouldAdoptServerActing(slim, full))

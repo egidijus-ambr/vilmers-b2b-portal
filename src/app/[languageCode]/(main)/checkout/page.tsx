@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useCart } from "@lib/context/cart-context"
 import { useCustomer } from "@lib/context/customer-context"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { useParams, useRouter } from "next/navigation"
 import { useTranslations } from "@lib/i18n"
 import PageHeader from "@modules/common/components/page-header"
@@ -19,7 +19,7 @@ export default function Checkout() {
   const { customer } = useCustomer()
   const { actingCustomer } = useActingCustomer()
   const blockedNoActingCustomer =
-    isAgentOrAdmin(customer) &&
+    canActForCustomers(customer) &&
     !(actingCustomer as { account_code?: string | null } | null)?.account_code
   const { languageCode } = useParams() as { languageCode: string }
   const router = useRouter()

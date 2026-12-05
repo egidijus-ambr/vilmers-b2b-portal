@@ -26,7 +26,7 @@ import {
 import { useSessionValidation } from "@lib/hooks/use-session-validation"
 import { useCart } from "@lib/context/cart-context"
 import { useShopSettings } from "@lib/context/shop-settings-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import Cart from "@modules/common/icons/cart"
 import { features } from "@lib/features"
 import { activeTheme } from "themes"
@@ -394,14 +394,14 @@ export default function Nav({ customer, categories, canShowAllProducts, showAllP
       </header>
 
       {/* Agent / Admin sub-header: callout + customer selector, right-aligned */}
-      {!isHomePage && (isAgentOrAdmin(customer) || isImpersonatedByManager) && (
+      {!isHomePage && (canActForCustomers(customer) || isImpersonatedByManager) && (
         <div className="flex h-10 items-center justify-end gap-4 border-b border-line bg-beige-20 page-gutter-x">
           <ActingCustomerCallout />
           {canShowAllProducts && (
             <ShowAllProductsToggle initialChecked={showAllProductsActive} />
           )}
           {canShowGoToConfigurator && <GoToConfiguratorToggle />}
-          {isAgentOrAdmin(customer) && <CustomerSelector />}
+          {canActForCustomers(customer) && <CustomerSelector />}
         </div>
       )}
 

@@ -1,7 +1,7 @@
 "use server"
 
 import { sdk } from "@lib/config"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { retrieveCustomer } from "./customer"
 import { getActingCustomer } from "./acting-customer"
 import type { SearchCustomerResult } from "@lib/furnisystems-sdk/modules/customer/types"
@@ -23,9 +23,8 @@ const SELECTOR_MAX_IDS = 10
 /**
  * The agent's customer selector.
  *
- * Who may use it: unchanged portal rule, agent / admin only
- * (src/lib/util/roles.ts isAgentOrAdmin; the backend would also serve
- * managers, D9 — not enabled here).
+ * Who may use it: src/lib/util/roles.ts canActForCustomers (agent, manager,
+ * admin: the backend's acting roles, D9).
  *
  *   v1 (2c-9): GET /me/managed-customers?search=&pageSize= (agents: their
  *     managed customers, portal admins: every live B2B customer; ordered by
@@ -43,7 +42,7 @@ export async function searchCustomersForSelector(args: {
   ids?: number[]
 }): Promise<SearchCustomerResult[]> {
   const me = await retrieveCustomer()
-  if (!me || !isAgentOrAdmin(me)) return []
+  if (!me || !canActForCustomers(me)) return []
 
   return runIdentityCall<SearchCustomerResult[]>("searchCustomersForSelector", {
     v1: async (bearer) => {
@@ -100,7 +99,7 @@ export async function getActingCustomerForSelector(): Promise<
 > {
   try {
     const me = await retrieveCustomer()
-    if (!me || !isAgentOrAdmin(me)) return { ok: false }
+    if (!me || !canActForCustomers(me)) return { ok: false }
     const acting = await getActingCustomer()
     return { ok: true, customer: (acting as SearchCustomerResult | null) ?? null }
   } catch (error) {

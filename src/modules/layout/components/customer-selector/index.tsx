@@ -19,9 +19,9 @@ export default function CustomerSelector({
   redirectOnPick?: boolean
 } = {}) {
   const { t } = useTranslations("common")
-  const { actingCustomer, isAgentOrAdmin } = useActingCustomer()
+  const { actingCustomer, canActForCustomers } = useActingCustomer()
 
-  if (!isAgentOrAdmin) return null
+  if (!canActForCustomers) return null
 
   const ac = actingCustomer as
     | {

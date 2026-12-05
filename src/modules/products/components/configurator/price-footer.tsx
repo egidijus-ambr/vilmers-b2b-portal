@@ -6,7 +6,7 @@ import { applyDiscount } from "@configurator/lib/price-utils"
 import { useCustomerDiscount } from "@lib/hooks/use-customer-discount"
 import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import PriceDisplay from "@modules/common/components/price-display"
 import Button from "@modules/common/components/button"
 import { useTranslations } from "@lib/i18n"
@@ -49,7 +49,7 @@ const PriceFooter = ({
   const canSeePrices = useCanSeePrices()
   const { customer } = useCustomer()
   const { actingCustomer } = useActingCustomer()
-  const blockedNoActingCustomer = isAgentOrAdmin(customer) && !actingCustomer
+  const blockedNoActingCustomer = canActForCustomers(customer) && !actingCustomer
 
   const handleAddToCart = async () => {
     setIsAdding(true)

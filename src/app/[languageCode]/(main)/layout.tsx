@@ -17,7 +17,7 @@ import { CartProvider } from "@lib/context/cart-context"
 import TawkToChat from "@modules/common/components/tawk-to-chat"
 import { listMenuCategories } from "@lib/data/categories"
 import { getFirstCategoryUrl } from "@lib/util/first-category-href"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { getActingCustomerState, isImpersonatedByManager } from "@lib/data/acting-customer"
 import {
   canShowAllProductsToggle,
@@ -136,7 +136,7 @@ export default async function PageLayout({
 
   // Where the customer picker lands after a selection (agents/admins only).
   // Chromeless pages skip the category fetch above, so fetch it here.
-  const landingHref = isAgentOrAdmin(customer)
+  const landingHref = canActForCustomers(customer)
     ? getFirstCategoryUrl(
         shopSettings?.navigation_items,
         chromeless ? await listMenuCategories(validLanguage) : categories,

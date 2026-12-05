@@ -4,7 +4,7 @@ import { useTranslations } from "@lib/i18n"
 import { useCart } from "@lib/context/cart-context"
 import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Button from "@modules/common/components/button"
 import SaveCartButton from "@modules/cart/components/save-cart-button"
@@ -35,7 +35,7 @@ export default function CartSummary({
   const canSeePrices = useCanSeePrices()
   const { customer } = useCustomer()
   const { actingCustomer } = useActingCustomer()
-  const blockedNoActingCustomer = isAgentOrAdmin(customer) && !actingCustomer
+  const blockedNoActingCustomer = canActForCustomers(customer) && !actingCustomer
   // While a cart mutation is in flight the default actions render as disabled
   // buttons instead of links (CartTemplate also marks the area `inert`).
   const busy = !itemsProp && ctx.isMutating

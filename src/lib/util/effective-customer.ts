@@ -22,7 +22,7 @@
  * Pure (no React, no server-only imports) so the rule is unit-verifiable
  * (scripts/verify-acting-scope.ts).
  */
-import { isAgentOrAdmin } from "./roles"
+import { canActForCustomers } from "./roles"
 
 type HasId = { id?: number | string | null }
 
@@ -65,7 +65,7 @@ export function resolveEffectiveCustomer<
   if (!sessionCustomer) {
     return { customer: null, isActing: false, isHydrating: false }
   }
-  if (!isAgentOrAdmin(sessionCustomer) || !actingCustomer) {
+  if (!canActForCustomers(sessionCustomer) || !actingCustomer) {
     return { customer: sessionCustomer, isActing: false, isHydrating: false }
   }
   const isSelf = String(actingCustomer.id) === String(sessionCustomer.id)

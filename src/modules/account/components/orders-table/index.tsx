@@ -10,7 +10,7 @@ import { FileText } from "lucide-react"
 import { Order } from "@lib/furnisystems-sdk/modules/customer/types"
 import { useTranslations, useI18n } from "@lib/i18n"
 import { useCustomer, useCanSeePrices } from "@lib/context/customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import {
   TableHeader,
   TableHeaderCell,
@@ -180,7 +180,7 @@ const OrdersTable = ({
   // }
 
   // Check if user is an agent
-  const isAgent = isAgentOrAdmin(customer)
+  const isAgent = canActForCustomers(customer)
 
   // Check if order details feature is enabled
   const isOrderDetailsEnabled = features.orderDetails

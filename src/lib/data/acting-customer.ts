@@ -4,7 +4,7 @@ import { cache } from "react"
 import { cookies } from "next/headers"
 import { sdk } from "@lib/config"
 import { ACTING_CUSTOMER_COOKIE } from "@lib/util/acting-customer-cookie"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { getManagerIdFromToken } from "@lib/util/jwt-utils"
 import { getSessionCustomer } from "./session-customer"
 import { isV1ProblemError } from "@lib/furnisystems-sdk/client/v1-data"
@@ -103,7 +103,7 @@ async function resolveActingCustomerState(): Promise<{
   if (!me) return { customer: null, staleId: null }
 
   // End-customers and any other non-elevated role just see themselves.
-  if (!isAgentOrAdmin(me)) return { customer: me, staleId: null }
+  if (!canActForCustomers(me)) return { customer: me, staleId: null }
 
   const storedId = await getActingCustomerId()
   if (storedId == null) return { customer: null, staleId: null }

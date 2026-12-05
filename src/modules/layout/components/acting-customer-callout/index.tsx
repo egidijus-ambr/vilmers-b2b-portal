@@ -2,7 +2,7 @@
 
 import { useCustomer } from "@lib/context/customer-context"
 import { useActingCustomer } from "@lib/context/acting-customer-context"
-import { isAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers } from "@lib/util/roles"
 import { useTranslations } from "@lib/i18n"
 
 export default function ActingCustomerCallout() {
@@ -10,7 +10,7 @@ export default function ActingCustomerCallout() {
   const { customer } = useCustomer()
   const { actingCustomer, isImpersonatedByManager } = useActingCustomer()
 
-  if (!isAgentOrAdmin(customer) && !isImpersonatedByManager) return null
+  if (!canActForCustomers(customer) && !isImpersonatedByManager) return null
   if (actingCustomer) return null
 
   return (

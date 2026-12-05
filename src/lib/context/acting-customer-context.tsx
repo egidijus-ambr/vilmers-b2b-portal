@@ -10,7 +10,7 @@ import {
 } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCustomer } from "./customer-context"
-import { isAgentOrAdmin as roleIsAgentOrAdmin } from "@lib/util/roles"
+import { canActForCustomers as roleCanAct } from "@lib/util/roles"
 import {
   setActingCustomerCookie,
   clearActingCustomerCookie,
@@ -41,7 +41,7 @@ type ActingCustomerContextValue = {
    * read / does not apply (end-customers).
    */
   resyncActingCustomer: () => Promise<number | null | undefined>
-  isAgentOrAdmin: boolean
+  canActForCustomers: boolean
   isImpersonatedByManager: boolean
   /**
    * true while the picked customer is still the slim selector row (its
@@ -104,12 +104,12 @@ export function ActingCustomerProvider({
   const { customer } = useCustomer()
   const router = useRouter()
   const pathname = usePathname()
-  const isAgentOrAdmin = roleIsAgentOrAdmin(customer)
+  const canActForCustomers = roleCanAct(customer)
 
   // For non-agent/admin, the acting customer is always the logged-in customer.
   // For agent/admin, we maintain selectable state seeded from the server-side initial value.
   const [acting, setActing] = useState<ActingCustomer>(
-    isAgentOrAdmin ? initialActingCustomer : (customer as ActingCustomer)
+    canActForCustomers ? initialActingCustomer : (customer as ActingCustomer)
   )
 
   // Stale acting cookie (server-signalled). The render already served the
@@ -140,7 +140,7 @@ export function ActingCustomerProvider({
   // needs no extra request and cannot be lost. A prop for another customer
   // never wins (a newer pick must not be overwritten by a stale prop).
   useEffect(() => {
-    if (!isAgentOrAdmin) return
+    if (!canActForCustomers) return
     setActing((prev) =>
       shouldAdoptServerActing(
         prev as { id: number | string; slim?: boolean } | null,
@@ -149,7 +149,7 @@ export function ActingCustomerProvider({
         ? initialActingCustomer
         : prev
     )
-  }, [initialActingCustomer, isAgentOrAdmin])
+  }, [initialActingCustomer, canActForCustomers])
 
   // Picked customer whose slim selector row still has to be hydrated, and the
   // path we must land on first (null = no navigation pending).
@@ -209,7 +209,7 @@ export function ActingCustomerProvider({
 
   const setActingCustomer = useCallback(
     (c: SearchCustomerResult | null, options?: { redirect?: boolean }) => {
-      if (!isAgentOrAdmin) return // no-op for end-customers
+      if (!canActForCustomers) return // no-op for end-customers
       if (c) {
         setActingCustomerCookie(typeof c.id === "string" ? Number(c.id) : c.id)
       } else {
@@ -239,7 +239,7 @@ export function ActingCustomerProvider({
       // render (filtered listings), not by a cached RSC payload.
       router.refresh()
     },
-    [isAgentOrAdmin, router, pathname, landingHref]
+    [canActForCustomers, router, pathname, landingHref]
   )
 
   const clearActingCustomer = useCallback(() => {
@@ -247,7 +247,7 @@ export function ActingCustomerProvider({
   }, [setActingCustomer])
 
   const resyncActingCustomer = useCallback(async () => {
-    if (!isAgentOrAdmin) return undefined
+    if (!canActForCustomers) return undefined
     const res = await fetchActingCustomer()
     if (!res.ok) return undefined
     setActing((prev) => {
@@ -263,9 +263,9 @@ export function ActingCustomerProvider({
       return res.customer as ActingCustomer
     })
     return res.customer ? Number(res.customer.id) : null
-  }, [isAgentOrAdmin])
+  }, [canActForCustomers])
 
-  const exposedActing: ActingCustomer = isAgentOrAdmin
+  const exposedActing: ActingCustomer = canActForCustomers
     ? actingIsStale
       ? null
       : acting
@@ -274,13 +274,13 @@ export function ActingCustomerProvider({
   const value: ActingCustomerContextValue = {
     actingCustomer: exposedActing,
     actingHydrating:
-      isAgentOrAdmin &&
+      canActForCustomers &&
       exposedActing != null &&
       isSlimActingRow(exposedActing as { slim?: boolean }),
     setActingCustomer,
     clearActingCustomer,
     resyncActingCustomer,
-    isAgentOrAdmin,
+    canActForCustomers,
     isImpersonatedByManager,
   }
 
