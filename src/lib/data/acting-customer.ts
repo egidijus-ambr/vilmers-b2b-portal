@@ -65,16 +65,39 @@ export async function getActingCustomerId(): Promise<number | null> {
  * `tags`, `role`).
  */
 export async function getActingCustomer(): Promise<any | null> {
+  return (await getActingCustomerState()).customer
+}
+
+/**
+ * getActingCustomer plus the staleness signal.
+ *
+ * `staleId` is the acting-cookie id the backend CONFIRMED unknown (v1 404 /
+ * empty GraphQL search): the customer no longer exists or is no longer
+ * managed. It is null in every other case, notably a refused acting header
+ * (403: the cookie is kept, the caller just cannot act) and "no cookie".
+ * The `customer: null` of a stale id and of "none selected" are otherwise
+ * indistinguishable, hence this sibling.
+ *
+ * A server-component render cannot delete the (client-owned) cookie, so the
+ * layout hands `staleId` to ActingCustomerProvider, which clears it in the
+ * browser (docs/architecture/account-data-loading.md, "Stale acting cookie").
+ */
+export async function getActingCustomerState(): Promise<{
+  customer: any | null
+  staleId: number | null
+}> {
   const me = await getSessionCustomer()
-  if (!me) return null
+  if (!me) return { customer: null, staleId: null }
 
   // End-customers and any other non-elevated role just see themselves.
-  if (!isAgentOrAdmin(me)) return me
+  if (!isAgentOrAdmin(me)) return { customer: me, staleId: null }
 
   const storedId = await getActingCustomerId()
-  if (storedId == null) return null
+  if (storedId == null) return { customer: null, staleId: null }
 
-  return runIdentityCall<any | null>("getActingCustomer", {
+  let staleId: number | null = null
+
+  const customer = await runIdentityCall<any | null>("getActingCustomer", {
     // GET /me + X-Acting-Customer-Id: the backend checks that this agent /
     // admin may act for the customer and returns its full profile (tags,
     // price lists, palettes, files, components), as searchCustomers({ids})
@@ -90,6 +113,7 @@ export async function getActingCustomer(): Promise<any | null> {
         return mapV1MeToActingCustomer(await v1GetMeActing(bearer, storedId))
       } catch (error) {
         if (isV1ProblemError(error) && error.status === 404) {
+          staleId = storedId
           await clearStaleActingCookie()
           return null
         }
@@ -97,7 +121,11 @@ export async function getActingCustomer(): Promise<any | null> {
         throw error
       }
     },
-    graphql: () => actingCustomerGraphql(storedId),
+    graphql: async () => {
+      const found = await actingCustomerGraphql(storedId)
+      if (!found) staleId = storedId
+      return found
+    },
     guest: () => null,
     onError: (error) => {
       throw error instanceof Error
@@ -105,6 +133,8 @@ export async function getActingCustomer(): Promise<any | null> {
         : new Error(`acting customer lookup failed: ${describeV1Error(error)}`)
     },
   })
+
+  return { customer, staleId }
 }
 
 async function clearStaleActingCookie(): Promise<void> {
@@ -112,7 +142,8 @@ async function clearStaleActingCookie(): Promise<void> {
     const cookieStore = await cookies()
     cookieStore.delete(ACTING_CUSTOMER_COOKIE)
   } catch {
-    // Ignored: not in a mutating cookie context (server-component render).
+    // Not in a mutating cookie context (server-component render): the
+    // provider clears it in the browser from the `staleId` signal.
   }
 }
 

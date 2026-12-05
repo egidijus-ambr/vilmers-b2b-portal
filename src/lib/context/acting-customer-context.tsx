@@ -14,6 +14,7 @@ import { isAgentOrAdmin as roleIsAgentOrAdmin } from "@lib/util/roles"
 import {
   setActingCustomerCookie,
   clearActingCustomerCookie,
+  readActingCustomerCookie,
 } from "@lib/util/acting-customer-cookie"
 import type { SearchCustomerResult } from "@lib/furnisystems-sdk/modules/customer/types"
 import { getActingCustomerForSelector } from "@lib/data/customer-search"
@@ -46,6 +47,12 @@ const ActingCustomerContext =
 
 type ProviderProps = {
   initialActingCustomer: ActingCustomer
+  /**
+   * The acting-cookie id the server found stale (the customer no longer
+   * exists / is no longer managed), else null. The server cannot delete the
+   * cookie in a render, so it is cleared here, in the browser.
+   */
+  staleActingId?: number | null
   isImpersonatedByManager?: boolean
   /** Language-prefixed URL to land on after a customer is picked. */
   landingHref?: string | null
@@ -54,6 +61,7 @@ type ProviderProps = {
 
 export function ActingCustomerProvider({
   initialActingCustomer,
+  staleActingId = null,
   isImpersonatedByManager = false,
   landingHref = null,
   children,
@@ -68,6 +76,28 @@ export function ActingCustomerProvider({
   const [acting, setActing] = useState<ActingCustomer>(
     isAgentOrAdmin ? initialActingCustomer : (customer as ActingCustomer)
   )
+
+  // Stale acting cookie (server-signalled). The render already served the
+  // agent's own scope, so never present the old customer as selected, not
+  // even for one frame; then drop the cookie so later renders stop retrying.
+  const actingIsStale =
+    staleActingId != null &&
+    acting != null &&
+    Number((acting as { id: number | string }).id) === staleActingId
+
+  useEffect(() => {
+    if (staleActingId == null) return
+    // Only the cookie the server judged: a customer picked since (another
+    // tab, or after this render) must survive.
+    if (readActingCustomerCookie() === staleActingId) {
+      clearActingCustomerCookie()
+    }
+    setActing((prev) =>
+      prev != null && Number((prev as { id: number | string }).id) === staleActingId
+        ? null
+        : prev
+    )
+  }, [staleActingId])
 
   // Picked customer whose slim selector row still has to be hydrated, and the
   // path we must land on first (null = no navigation pending).
@@ -159,7 +189,11 @@ export function ActingCustomerProvider({
   }, [isAgentOrAdmin])
 
   const value: ActingCustomerContextValue = {
-    actingCustomer: isAgentOrAdmin ? acting : (customer as ActingCustomer),
+    actingCustomer: isAgentOrAdmin
+      ? actingIsStale
+        ? null
+        : acting
+      : (customer as ActingCustomer),
     setActingCustomer,
     clearActingCustomer,
     resyncActingCustomer,

@@ -18,7 +18,7 @@ import TawkToChat from "@modules/common/components/tawk-to-chat"
 import { listMenuCategories } from "@lib/data/categories"
 import { getFirstCategoryUrl } from "@lib/util/first-category-href"
 import { isAgentOrAdmin } from "@lib/util/roles"
-import { getActingCustomer, isImpersonatedByManager } from "@lib/data/acting-customer"
+import { getActingCustomerState, isImpersonatedByManager } from "@lib/data/acting-customer"
 import {
   canShowAllProductsToggle,
   getShowAllProductsCookie,
@@ -57,10 +57,11 @@ export default async function PageLayout({
     customer ? "customer found" : "no customer"
   )
 
-  const [acting, impersonated] = await Promise.all([
-    getActingCustomer(),
-    isImpersonatedByManager(),
-  ])
+  const [{ customer: acting, staleId: staleActingId }, impersonated] =
+    await Promise.all([
+      getActingCustomerState(),
+      isImpersonatedByManager(),
+    ])
 
   const shopSettings = await getShopSettings()
   console.log(
@@ -148,7 +149,7 @@ export default async function PageLayout({
   return (
     <I18nOverridesProvider payload={overridesPayload}>
     <CustomerProvider customer={customer}>
-      <ActingCustomerProvider key={customer?.id ?? "guest"} initialActingCustomer={acting} isImpersonatedByManager={impersonated} landingHref={landingHref}>
+      <ActingCustomerProvider key={customer?.id ?? "guest"} initialActingCustomer={acting} staleActingId={staleActingId} isImpersonatedByManager={impersonated} landingHref={landingHref}>
         <ShopSettingsProvider initialShopSettings={shopSettings}>
           <CartProvider>
             <NewBadgeProvider days={newBadgeDays}>
