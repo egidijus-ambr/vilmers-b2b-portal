@@ -59,7 +59,7 @@ export default function CartSummary({
   )
 
   return (
-    <div className="bg-white pb-6 p-4 md:p-6">
+    <div className="bg-white pb-6 p-4 md:p-6" data-testid="cart-summary">
       <h3 className="font-medium text-gray-900 mb-6">
         {title ?? t("order-summary")}
       </h3>
@@ -135,7 +135,7 @@ export default function CartSummary({
             <span className="text-[18px] font-semibold text-dark-blue uppercase">
               {t("total")}
             </span>
-            <span>
+            <span data-testid="cart-summary-total">
               <PriceDisplay
                 regular={totalPriced.regular}
                 discounted={totalPriced.hasDiscount ? totalPriced.discounted : null}
@@ -155,6 +155,7 @@ export default function CartSummary({
               <Button
                 className="w-full"
                 disabled
+                data-testid="proceed-to-checkout"
                 title={
                   blockedNoActingCustomer
                     ? tc("checkout-select-customer-title")
@@ -165,7 +166,7 @@ export default function CartSummary({
               </Button>
             ) : (
               <LocalizedClientLink href="/checkout" className="block">
-                <Button className="w-full">
+                <Button className="w-full" data-testid="proceed-to-checkout">
                   {t("proceed-to-checkout")}
                 </Button>
               </LocalizedClientLink>

@@ -65,3 +65,5 @@ public/sw.js
 
 # pricelist export cache
 /.cache/
+/.next-e2e/
+/e2e/.generated/

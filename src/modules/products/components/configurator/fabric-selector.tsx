@@ -61,6 +61,7 @@ const FabricSelector = ({
     <>
       {/* Compact clickable row */}
       <button
+        data-testid="fabric-selector-open"
         onClick={() => setDrawerOpen(true)}
         className="w-full flex items-end gap-3 pr-4 border border-gray-200 hover:border-gray-400 transition-colors text-left"
       >

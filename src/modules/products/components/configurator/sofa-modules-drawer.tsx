@@ -250,6 +250,8 @@ function ModuleCard({ sofaForm, onAdd, armrestWidthOverride, selectedFabric, cur
     <div
       style={{ width: cardWidth }}
       className="flex flex-col overflow-hidden bg-configurator-card flex-shrink-0"
+      data-testid="module-card"
+      data-form-code={sofaForm.code}
     >
       {/* Shape preview area — height adapts to module size */}
       <div className="flex-1 min-h-[60px] flex items-start overflow-hidden">
@@ -273,6 +275,7 @@ function ModuleCard({ sofaForm, onAdd, armrestWidthOverride, selectedFabric, cur
           )
         })()}
         <button
+          data-testid="module-add"
           onClick={onAdd}
           className="mt-1.5 w-full text-xs font-medium border border-configurator-accent text-configurator-accent hover:bg-configurator-accent hover:text-configurator-accent-foreground transition-colors py-1 px-2"
         >
@@ -391,7 +394,10 @@ const SofaModulesDrawer = ({
                 leaveFrom="translate-x-0"
                 leaveTo="translate-x-full"
               >
-                <Dialog.Panel className="w-screen max-w-[700px] bg-configurator-surface shadow-xl flex flex-col">
+                <Dialog.Panel
+                  data-testid="sofa-modules-drawer"
+                  className="w-screen max-w-[700px] bg-configurator-surface shadow-xl flex flex-col"
+                >
                   {/* Header */}
                   <div className="flex items-center justify-between px-6 py-4 border-b">
                     <Dialog.Title className="text-lg font-semibold">

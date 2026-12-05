@@ -148,6 +148,7 @@ const SofaModulesSelector = ({
     <>
       {/* Compact clickable row */}
       <button
+        data-testid="configurator-modules-open"
         onClick={() => setDrawerOpen(true)}
         className="w-full flex gap-3 pr-4 border border-gray-200 hover:border-gray-400 transition-colors text-left"
       >

@@ -106,6 +106,8 @@ export default function CustomerList({
                 <div className="flex items-stretch">
                   <button
                     type="button"
+                    data-testid="customer-option"
+                    data-customer-id={c.id}
                     className={`flex-1 px-3 py-2 text-left ${
                       isActing ? "hover:bg-gold/20" : "hover:bg-gray-50"
                     }`}
@@ -142,6 +144,7 @@ export default function CustomerList({
                         onPick()
                       }}
                       aria-label={t("clear-acting-customer")}
+                      data-testid="clear-acting-customer"
                       className="flex items-center px-3 text-dark-blue hover:bg-gold/20"
                     >
                       <X className="h-4 w-4" />

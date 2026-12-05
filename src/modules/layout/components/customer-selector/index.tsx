@@ -42,6 +42,7 @@ export default function CustomerSelector({
       {({ close }) => (
         <>
           <PopoverButton
+            data-testid="customer-selector"
             className={`flex w-full items-center justify-between gap-2 rounded border px-3 py-1.5 text-sm transition-colors ${
               ac
                 ? "border-gray-300 text-dark-blue hover:bg-gray-50"

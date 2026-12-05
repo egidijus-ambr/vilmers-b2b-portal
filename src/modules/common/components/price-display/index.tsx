@@ -51,7 +51,10 @@ const PriceDisplay: React.FC<PriceDisplayProps> = ({
 
   if (!hasDiscount) {
     return (
-      <span className={`${sizeClasses[size].discounted} ${className}`}>
+      <span
+        className={`${sizeClasses[size].discounted} ${className}`}
+        data-testid="price-regular"
+      >
         {format(regular)}
       </span>
     )

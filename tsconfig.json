@@ -52,6 +52,7 @@
   "exclude": [
     "node_modules",
     ".next",
+    ".next-e2e",
     ".nyc_output",
     "coverage",
     "jest-coverage"

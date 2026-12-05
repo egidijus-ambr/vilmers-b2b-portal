@@ -116,6 +116,9 @@ checkEnvVariables()
  */
 const nextConfig = {
   reactStrictMode: true,
+  // The browser e2e suite (docs/testing/e2e.md) builds into its own directory so
+  // it never overwrites the `.next` of a running `pnpm dev`. Unset = `.next`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Pin the workspace root: a stray lockfile in the home directory otherwise
   // makes Next infer ~/ as root and watch it entirely (EMFILE, broken routing)
   turbopack: {

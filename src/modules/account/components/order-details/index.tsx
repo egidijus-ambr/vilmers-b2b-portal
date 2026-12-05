@@ -393,7 +393,10 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
           />
 
           {/* Summary */}
-          <div className="bg-white px-4 py-4 border-t border-gray-200">
+          <div
+            className="bg-white px-4 py-4 border-t border-gray-200"
+            data-testid="order-summary"
+          >
             <div className="flex flex-col items-end gap-2 text-sm">
               {showVolume && (
                 <div className="flex justify-between w-full max-w-xs">
@@ -410,13 +413,19 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
               <>
               {dd ? (
                 <>
-                  <div className="flex justify-between w-full max-w-xs">
+                  <div
+                    className="flex justify-between w-full max-w-xs"
+                    data-testid="order-sum"
+                  >
                     <span className="text-dark-blue-70">{t("order-sum")}</span>
                     <span className="text-dark-blue font-medium">
                       {formatPrice(dd.gross)}
                     </span>
                   </div>
-                  <div className="flex justify-between w-full max-w-xs">
+                  <div
+                    className="flex justify-between w-full max-w-xs"
+                    data-testid="order-dealer-discount"
+                  >
                     <span className="text-dark-blue-70">
                       {t("dealer-discount")} ({dd.percent}%)
                     </span>
@@ -466,7 +475,10 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
                   </span>
                 </div>
               )}
-              <div className="flex justify-between w-full max-w-xs border-t border-gray-200 pt-2 mt-1">
+              <div
+                className="flex justify-between w-full max-w-xs border-t border-gray-200 pt-2 mt-1"
+                data-testid="order-total"
+              >
                 <span className="text-dark-blue font-semibold">
                   {showPvm ? t("total-incl-tax") : t("total").toUpperCase()}
                 </span>

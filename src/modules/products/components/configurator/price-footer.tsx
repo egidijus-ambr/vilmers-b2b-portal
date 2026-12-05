@@ -91,7 +91,10 @@ const PriceFooter = ({
     // Outer element is full-width (edge-to-edge surface + border); the inner
     // container re-applies the page's max-width and gutter (px-6, none from
     // `large`) so the content lines up with the rest of the page.
-    <div className="sticky bottom-0 mt-4 border-t bg-configurator-surface pt-0 pb-4">
+    <div
+      className="sticky bottom-0 mt-4 border-t bg-configurator-surface pt-0 pb-4"
+      data-testid="price-footer"
+    >
     <div className="content-container page-gutter flex flex-col gap-2">
       {emptyMessage && (
         <p
@@ -186,6 +189,7 @@ const PriceFooter = ({
 
         {/* Add to cart */}
         <Button
+          data-testid="configurator-add-to-cart"
           onClick={
             blockedNoActingCustomer || hasMissingRequired || emptySofa || priceBlocks
               ? undefined

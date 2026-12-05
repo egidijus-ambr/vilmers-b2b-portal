@@ -36,6 +36,7 @@ const ConfiguratorStepper = ({
             >
               {/* Circle */}
               <button
+                data-testid={`configurator-step-${index}`}
                 onClick={() => !isLocked && onStepChange(index)}
                 disabled={isLocked}
                 className={clx(

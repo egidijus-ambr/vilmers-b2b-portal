@@ -572,7 +572,7 @@ const ConfiguratorContent = ({
           )}
 
           {/* Debug info */}
-          {isDebug && <details className="text-[11px] border border-dashed border-gray-300 bg-gray-50/50">
+          {isDebug && <details data-testid="configurator-debug" className="text-[11px] border border-dashed border-gray-300 bg-gray-50/50">
             <summary className="px-3 py-1.5 cursor-pointer text-gray-400 hover:text-gray-600 select-none font-mono">
               Debug Info
             </summary>
@@ -665,7 +665,10 @@ const ConfiguratorContent = ({
                 {t("sofa-modules-intro")}
               </p>
               {paletteIds.length === 0 && !customerHydrating && (
-                <div className="bg-amber-50 border border-amber-200 rounded-md p-3">
+                <div
+                  className="bg-amber-50 border border-amber-200 rounded-md p-3"
+                  data-testid="no-fabric-palette-warning"
+                >
                   <p className="text-sm text-amber-700">
                     {t("no-fabric-palette-warning")}
                   </p>
