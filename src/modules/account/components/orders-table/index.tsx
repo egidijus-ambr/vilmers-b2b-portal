@@ -68,6 +68,8 @@ const OrdersTable = ({
   hideTitle = false,
 }: OrdersTableProps) => {
   const { customer } = useCustomer()
+  // Boolean, not the object: a refresh hands out a new customer object.
+  const hasCustomer = Boolean(customer)
   const canSeePrices = useCanSeePrices()
   const { t } = useTranslations("account")
   const { language } = useI18n()
@@ -83,25 +85,16 @@ const OrdersTable = ({
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
 
   // Later pages / search: a plain abortable GET (never a server action, see
-  // app/api/account/orders/route.ts). The key of what is on screen avoids
-  // re-fetching the page the server already rendered.
-  const lastKeyRef = useRef("1|")
+  // app/api/account/orders/route.ts). `initialData` only seeds the state: the
+  // parent keys this component by the data scope (customer + acting customer,
+  // getAccountScopeKey), so a scope change remounts it (fresh state, the
+  // unmount cleanup below aborts any in-flight request) while an unrelated
+  // router.refresh() keeps search / page untouched.
+  // `lastSearchRef` is the search the displayed rows were fetched for ("" =
+  // the server-rendered first page), so the search effect never re-fetches
+  // what is already on screen.
+  const lastSearchRef = useRef("")
   const abortRef = useRef<AbortController | null>(null)
-
-  // The server re-renders the page (acting-customer switch, router.refresh)
-  // with a new `initialData` object: adopt it and reset paging / search
-  // (state adjusted during render, not in an effect: no stale-frame flash).
-  const [seenInitial, setSeenInitial] = useState(initialData)
-  if (seenInitial !== initialData) {
-    setSeenInitial(initialData)
-    setOrdersData(initialData)
-    setSearchTerm("")
-    setDebouncedSearchTerm("")
-    lastKeyRef.current = "1|"
-    abortRef.current?.abort() // a late response must not overwrite the new data
-    abortRef.current = null
-    setLoading(false)
-  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -113,7 +106,7 @@ const OrdersTable = ({
 
   const fetchOrders = useCallback(
     async (page: number = 1, search: string = "") => {
-      lastKeyRef.current = `${page}|${search}`
+      lastSearchRef.current = search
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
@@ -150,13 +143,13 @@ const OrdersTable = ({
   )
 
   useEffect(() => {
-    if (!customer) {
+    if (!hasCustomer) {
       return
     }
-    if (lastKeyRef.current === `1|${debouncedSearchTerm}`) return
+    if (lastSearchRef.current === debouncedSearchTerm) return
 
     fetchOrders(1, debouncedSearchTerm)
-  }, [customer, debouncedSearchTerm, fetchOrders])
+  }, [hasCustomer, debouncedSearchTerm, fetchOrders])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 

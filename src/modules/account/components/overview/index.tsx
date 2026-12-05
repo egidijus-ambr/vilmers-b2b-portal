@@ -23,6 +23,8 @@ import {
 type OverviewProps = {
   /** First page of orders, read on the server by the account page. */
   initialOrders: OrdersPageState
+  /** Scope the orders were read for (see getAccountScopeKey); the table's React key. */
+  ordersScopeKey: string
   /**
    * Admin setting ShopSetting.pricelist_export_enabled (and, on v1, a login
    * with prices), resolved on the server. The export API routes enforce the
@@ -33,6 +35,7 @@ type OverviewProps = {
 
 const Overview = ({
   initialOrders,
+  ordersScopeKey,
   pricelistExportEnabled,
 }: OverviewProps): JSX.Element => {
   const { customer } = useCustomer()
@@ -193,14 +196,6 @@ const Overview = ({
     },
   ]
 
-  const getCurrentDate = () => {
-    return new Date().toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    })
-  }
-
   return (
     <>
       <PageHeader
@@ -287,7 +282,11 @@ const Overview = ({
 
         {/* Orders Section */}
         <div className="space-y-10">
-          <OrdersTable initialData={initialOrders} pageSize={10} />
+          <OrdersTable
+            key={ordersScopeKey}
+            initialData={initialOrders}
+            pageSize={10}
+          />
         </div>
         </div>
       </PageContent>

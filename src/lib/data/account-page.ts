@@ -3,6 +3,7 @@ import "server-only"
 import { redirect } from "next/navigation"
 import { getSessionCustomer } from "./session-customer"
 import { ExtendedStoreCustomer } from "@lib/types/customer"
+import { actingCustomerIdForV1 } from "./v1-acting"
 
 /**
  * Auth gate for the account sub-pages (server components).
@@ -22,4 +23,20 @@ export async function requireAccountCustomer(
   const customer = await getSessionCustomer()
   if (!customer) redirect(`/${languageCode}/account`)
   return customer
+}
+
+/**
+ * Identity of the data scope a server-rendered account page was read for:
+ * the logged-in customer plus the effective acting customer (agents / admins).
+ *
+ * Client components that keep local state seeded from server props (the
+ * orders table's search / page) take this as their React `key`, so the state
+ * resets when the scope changes (another login, another acting customer) and
+ * survives every unrelated `router.refresh()`. Computed on the server in the
+ * same render that read the data, so the key and the props never disagree.
+ */
+export async function getAccountScopeKey(
+  customer: ExtendedStoreCustomer
+): Promise<string> {
+  return `${customer.id}:${(await actingCustomerIdForV1()) ?? ""}`
 }

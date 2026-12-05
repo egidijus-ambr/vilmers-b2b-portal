@@ -1,4 +1,5 @@
 import { getSessionCustomer } from "@lib/data/session-customer"
+import { getAccountScopeKey } from "@lib/data/account-page"
 import { listOrdersWithPagination } from "@lib/data/orders"
 import { getPricelistExportEnabled } from "@lib/data/pricelist-export-enabled"
 import LoginTemplate from "@modules/account/templates/login-template"
@@ -14,14 +15,16 @@ export default async function AccountPage() {
     return <LoginTemplate />
   }
 
-  const [orders, pricelistExportEnabled] = await Promise.all([
+  const [orders, pricelistExportEnabled, ordersScopeKey] = await Promise.all([
     listOrdersWithPagination(ORDERS_PAGE_SIZE, 0),
     getPricelistExportEnabled(),
+    getAccountScopeKey(customer),
   ])
 
   return (
     <Overview
       initialOrders={toOrdersPageState(orders, 1, ORDERS_PAGE_SIZE)}
+      ordersScopeKey={ordersScopeKey}
       pricelistExportEnabled={pricelistExportEnabled}
     />
   )

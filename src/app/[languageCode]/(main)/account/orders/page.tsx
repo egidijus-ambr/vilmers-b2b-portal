@@ -1,4 +1,4 @@
-import { requireAccountCustomer } from "@lib/data/account-page"
+import { getAccountScopeKey, requireAccountCustomer } from "@lib/data/account-page"
 import { listOrdersWithPagination } from "@lib/data/orders"
 import { toOrdersPageState } from "@modules/account/components/orders-table/page-state"
 import OrdersView from "./orders-view"
@@ -11,14 +11,18 @@ export default async function OrdersPage({
   params: Promise<{ languageCode: string }>
 }) {
   const { languageCode } = await params
-  await requireAccountCustomer(languageCode)
+  const customer = await requireAccountCustomer(languageCode)
 
-  const orders = await listOrdersWithPagination(PAGE_SIZE, 0)
+  const [orders, scopeKey] = await Promise.all([
+    listOrdersWithPagination(PAGE_SIZE, 0),
+    getAccountScopeKey(customer),
+  ])
 
   return (
     <OrdersView
       initialData={toOrdersPageState(orders, 1, PAGE_SIZE)}
       pageSize={PAGE_SIZE}
+      scopeKey={scopeKey}
     />
   )
 }
