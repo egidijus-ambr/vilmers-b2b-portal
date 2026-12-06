@@ -37,6 +37,7 @@ import ReferenceStep from "./reference-step"
 import { MissingReferenceModal } from "./missing-reference-modal"
 import { DisconnectedModulesModal } from "./disconnected-modules-modal"
 import { NoPriceModal } from "./no-price-modal"
+import { addToCartGate } from "@lib/data/configurator-price-list"
 import FabricSection from "./fabric-section"
 import ComponentSection from "./component-section"
 import ConfiguratorStepper from "./configurator-stepper"
@@ -99,9 +100,9 @@ const ConfiguratorContent = ({
   const priceListId = useConfiguratorData(productContainerId, actingCustomerKey, languageCode, isOpen, customer?.additional_components)
 
   // "Is this component priced for the customer" matches any of the
-  // customer's lists (direct + group). With no assigned list the server fell
-  // back to the default list, so match that one — an empty set would hide
-  // every fabric-priced component in hide_components_without_price groups.
+  // customer's lists (direct + group). With no assigned list there is no
+  // list at all (priceListId null, owner rule 2026-12-06: no default): the
+  // set is empty and the data carries no price rows.
   const customerPriceListIds = useMemo(() => {
     const ids = getCustomerPriceListIds(customer)
     if (ids.length > 0) return ids
@@ -471,19 +472,20 @@ const ConfiguratorContent = ({
     // modules is never addable (managers included).
     if (emptySofa) return
 
-    if (showAllProducts && hasPriceProblem) {
-      // Never past a non-relaxable reason (e.g. no fabric chosen).
-      if (priceOverrideBlocked) return
+    const gate = addToCartGate({
+      showAllProducts,
+      hasPriceProblem,
+      priceOverrideBlocked,
+      // Regular customers: never submit an unpriced configuration (a missing
+      // price must not become a 0 line item).
+      unpriceable:
+        state.totalPrice == null ||
+        state.unpricedModuleIds.length > 0 ||
+        state.mainComponentMissing,
+    })
+    if (gate === "blocked") return
+    if (gate === "confirm-unpriced") {
       setShowNoPriceWarning(true)
-      return
-    }
-    // Regular customers: never submit an unpriced configuration (a missing
-    // price must not become a 0 line item).
-    if (
-      state.totalPrice == null ||
-      state.unpricedModuleIds.length > 0 ||
-      state.mainComponentMissing
-    ) {
       return
     }
     await continueAfterPriceCheck()

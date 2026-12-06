@@ -101,5 +101,6 @@
   "acting-select-not-found": "Šis klientas nebepasiekiamas.",
   "acting-select-failed": "Nepavyko pasirinkti kliento. Bandykite dar kartą.",
   "select-customer-to-order": "Pasirinkite klientą, kad galėtumėte užsakyti.",
+  "price-list-missing": "Jūsų paskyrai nepriskirtas kainoraštis. Susisiekite su savo paskyros vadybininku.",
   "select-customer-open-picker": "Pasirinkti klientą"
 }

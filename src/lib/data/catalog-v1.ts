@@ -297,8 +297,12 @@ export async function v1ProductByPermalink(
 /** GET /catalog/products/:id/configurator, as served (snake_case `data`). */
 export interface V1ConfiguratorResponse {
   data: any
-  /** null only for a login without prices (kept on GraphQL, see configurator.ts). */
+  /** null for a login without prices (kept on GraphQL, see configurator.ts)
+   *  or when `priceListMissing` is true. */
   priceListId: number | null
+  /** true: the buyer has no own / group price list; the data carries no
+   *  price rows (owner rule 2026-12-06). Optional: older backends omit it. */
+  priceListMissing?: boolean
   paletteIds: number[]
   /** The REAL caller's Customer.is_configurator_enabled (never the acting
    *  target's; true for a guest). Informational: the route serves the data

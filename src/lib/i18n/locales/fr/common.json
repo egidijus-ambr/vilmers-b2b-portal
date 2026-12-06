@@ -275,5 +275,6 @@
   "acting-select-not-found": "Ce client n'est plus disponible.",
   "acting-select-failed": "Le client n'a pas pu être sélectionné. Réessayez.",
   "select-customer-to-order": "Sélectionnez un client pour commander.",
+  "price-list-missing": "Aucune liste de prix n'est associée à votre compte. Veuillez contacter votre responsable de compte.",
   "select-customer-open-picker": "Choisir un client"
 }

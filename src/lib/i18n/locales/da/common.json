@@ -102,5 +102,6 @@
   "acting-select-not-found": "Denne kunde er ikke længere tilgængelig.",
   "acting-select-failed": "Kunden kunne ikke vælges. Prøv igen.",
   "select-customer-to-order": "Vælg en kunde for at bestille.",
+  "price-list-missing": "Der er ikke tildelt nogen prisliste til din konto. Kontakt venligst din kontaktperson.",
   "select-customer-open-picker": "Vælg kunde"
 }

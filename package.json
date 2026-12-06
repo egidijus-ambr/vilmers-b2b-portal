@@ -29,6 +29,7 @@
     "verify:pricelist-export-v1": "node --conditions=react-server -r sucrase/register scripts/verify-pricelist-export-v1.ts",
     "verify:pricelist-valid-from": "sucrase-node scripts/verify-pricelist-valid-from.ts",
     "verify:order-phase-ui": "node -r sucrase/register scripts/verify-order-phase-ui.ts && NEXT_PUBLIC_ORDER_PHASE_UI=on node -r sucrase/register scripts/verify-order-phase-ui.ts",
+    "verify:price-list-missing": "sucrase-node scripts/verify-price-list-missing.ts",
     "verify:strip-prices": "sucrase-node scripts/verify-strip-prices.ts",
     "verify:show-all-products-gate": "sucrase-node scripts/verify-show-all-products-gate.ts",
     "verify:v1-session": "node --conditions=react-server -r sucrase/register scripts/verify-v1-session.ts",

@@ -3,8 +3,10 @@
 import { sdk } from "@lib/config"
 import { unstable_noStore } from "next/cache"
 import { getActingCustomer } from "@lib/data/acting-customer"
-import { getDefaultPriceListId } from "@lib/data/default-pricelist"
-import { getPrimaryPriceListId } from "@configurator/lib/pricelist"
+import {
+  classifyV1ConfiguratorPrice,
+  resolveGraphqlPriceList,
+} from "./configurator-price-list"
 import { applyPaletteColors } from "@configurator/lib/apply-palette-colors"
 import { isV1ProblemError } from "@lib/furnisystems-sdk/client/v1-data"
 import { v1ConfiguratorData } from "./catalog-v1"
@@ -15,7 +17,13 @@ import { legacyGraphqlFallback, selectConfiguratorTransport } from "./v1-transpo
 export type ConfiguratorDataResult = {
   data: any
   /** The price list the data was fetched for; derived server-side. */
-  priceListId: number
+  priceListId: number | null
+  /**
+   * True when the buyer has no own / group price list (owner rule
+   * 2026-12-06): render WITHOUT prices; `priceListId` is null and the data
+   * carries no price rows. Never priced on the default list.
+   */
+  priceListMissing?: boolean
   /**
    * v1 only: the REAL caller's configurator flag (never the acting
    * target's; true for a guest). Informational, not enforced. Undefined on
@@ -39,7 +47,7 @@ export type ConfiguratorDataResult = {
  * condition, selectConfiguratorTransport - a login with prices disabled
  * (`features.prices === false`): v1 would serve it null amounts that the
  * configurator and add-to-cart cannot price. There the price list is the
- * acting customer's primary list or the shop default and `paletteIds`
+ * acting customer's own / group list (no default: priceListMissing) and `paletteIds`
  * comes from the client, exactly as before.
  *
  * A login whose configurator is disabled (Customer.is_configurator_enabled
@@ -93,17 +101,28 @@ export async function getConfiguratorDataAction(
       productContainerId,
       language: language ?? "en",
     })
-    if (body.priceListId == null) {
-      // Only a login without prices gets null; the session said otherwise
-      // (changed meanwhile): the unchanged GraphQL path can still price it.
+    const kind = classifyV1ConfiguratorPrice(body)
+    if (kind === "graphql") {
+      // A null list WITHOUT priceListMissing: a login without prices (the
+      // session said otherwise, changed meanwhile) or an older backend. The
+      // unchanged GraphQL path can still price it (own / group list only).
       console.warn("[configurator] v1 priceListId null, using the GraphQL path")
       return getConfiguratorDataGraphql(productContainerId, language, paletteIds)
     }
     const data = applyPaletteColors(body.data ?? null, body.paletteIds ?? [])
     if (!data) return null
+    if (kind === "missing") {
+      // No own / group list: NO GraphQL fallback (it would show default prices).
+      return {
+        data,
+        priceListId: null,
+        priceListMissing: true,
+        configuratorEnabled: body.configuratorEnabled,
+      }
+    }
     return {
       data,
-      priceListId: body.priceListId,
+      priceListId: body.priceListId as number,
       configuratorEnabled: body.configuratorEnabled,
     }
   } catch (error) {
@@ -128,7 +147,9 @@ export async function getConfiguratorDataAction(
  * GraphQL path (legacy sessions / v1 401 / prices disabled; see
  * v1-transport-rule.ts). A failure to resolve the acting customer
  * propagates (the hook shows an error) rather than silently falling back to
- * the default list, which would show a real customer the wrong prices.
+ * the default list, which would show a real customer the wrong prices. A
+ * customer with no own / group list is served WITHOUT prices
+ * (priceListMissing), never on the default list.
  */
 async function getConfiguratorDataGraphql(
   productContainerId: number,
@@ -136,14 +157,17 @@ async function getConfiguratorDataGraphql(
   paletteIds?: number[]
 ): Promise<ConfiguratorDataResult | null> {
   const actingCustomer = await getActingCustomer()
-  const priceListId =
-    getPrimaryPriceListId(actingCustomer) ?? (await getDefaultPriceListId())
+  // Own / group list only: never the shop default (owner rule 2026-12-06).
+  const { queryPriceListId, priceListId, priceListMissing } =
+    resolveGraphqlPriceList(actingCustomer)
   const data = await sdk.products.getConfiguratorData(
     productContainerId,
-    priceListId,
+    queryPriceListId,
     language,
     paletteIds
   )
   if (!data) return null
-  return { data, priceListId }
+  return priceListMissing
+    ? { data, priceListId: null, priceListMissing: true }
+    : { data, priceListId }
 }

@@ -80,7 +80,7 @@ export function useConfiguratorData(
           return
         }
 
-        const { data, priceListId } = result
+        const { data, priceListId } = result // null when priceListMissing
         // Same batch as SET_PRODUCT_DATA, so productData and the list it was
         // fetched for never disagree.
         setPriceListId(priceListId)
@@ -96,7 +96,8 @@ export function useConfiguratorData(
           const mergedGroups = mergeComponentGroups(
             groupAssociations,
             componentAssociations,
-            priceListId
+            // null = priceListMissing: no price rows in the data (0 matches none)
+            priceListId ?? 0
           )
           componentGroupsForDefaults = mergedGroups
           dispatch({ type: "SET_COMPONENT_GROUPS", payload: mergedGroups })

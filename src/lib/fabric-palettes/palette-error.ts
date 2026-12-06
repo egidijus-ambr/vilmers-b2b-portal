@@ -23,6 +23,11 @@ export const CART_CHANGED = "CART_CHANGED"
  * admin) and none is selected (lib/util/ordering.ts). Mirrors addCartItemAction.
  */
 export const ACTING_CUSTOMER_REQUIRED = "ACTING_CUSTOMER_REQUIRED"
+/**
+ * v1 add-to-cart / checkout refused (422): the buyer has no own / group price
+ * list and the session may not add unpriced lines (owner rule 2026-12-06).
+ */
+export const PRICE_LIST_MISSING = "PRICE_LIST_MISSING"
 
 /** Serialisable error payload returned by server actions (thrown errors are redacted in production). */
 export type ActionError = {
