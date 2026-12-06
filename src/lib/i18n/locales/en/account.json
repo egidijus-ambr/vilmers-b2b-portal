@@ -339,5 +339,15 @@
   "out-of-stock": "Out of stock",
   "minimum-order-quantity": "Minimum order quantity: {{count}}",
   "variant-available-with-other-options": "Available with other options",
-  "variant-unavailable": "Not available"
+  "variant-unavailable": "Not available",
+  "phase-sent": "Sent",
+  "phase-received": "Received",
+  "phase-confirmed": "Confirmed by Vilmers",
+  "phase-dispatched": "Dispatched",
+  "phase-cancelled": "Cancelled",
+  "erp-changes-title": "Changes from the factory",
+  "erp-change-status": "Status",
+  "erp-change-price": "Confirmed price",
+  "erp-change-delivery-date": "Confirmed delivery date",
+  "erp-change-not-set": "not set"
 }

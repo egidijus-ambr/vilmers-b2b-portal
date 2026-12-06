@@ -253,5 +253,15 @@
   "out-of-stock": "Ikke på lager",
   "minimum-order-quantity": "Minimumsordremængde: {{count}}",
   "variant-available-with-other-options": "Tilgængelig med andre valgmuligheder",
-  "variant-unavailable": "Ikke tilgængelig"
+  "variant-unavailable": "Ikke tilgængelig",
+  "phase-sent": "Sendt",
+  "phase-received": "Modtaget",
+  "phase-confirmed": "Bekræftet af Vilmers",
+  "phase-dispatched": "Afsendt",
+  "phase-cancelled": "Annulleret",
+  "erp-changes-title": "Ændringer fra fabrikken",
+  "erp-change-status": "Status",
+  "erp-change-price": "Bekræftet pris",
+  "erp-change-delivery-date": "Bekræftet leveringsdato",
+  "erp-change-not-set": "ikke angivet"
 }

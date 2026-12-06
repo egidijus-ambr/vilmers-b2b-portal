@@ -13,6 +13,8 @@ import { canActForCustomers } from "@lib/util/roles"
 import { Store } from "lucide-react"
 import { features } from "@lib/features"
 import { formatDate as formatDateUtil } from "@lib/util/format-date"
+import PhaseBadge from "../phase-badge"
+import ErpChanges from "../erp-changes"
 
 interface OrderDetailsProps {
   order: OrderDetail
@@ -132,6 +134,7 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
               {t("date-placed")} {formatDate(order.created_at)}
             </p>
           </div>
+          <PhaseBadge phase={order.phase} />
         </div>
       </div>
 
@@ -196,6 +199,8 @@ const OrderDetailsTemplate = ({ order }: OrderDetailsProps) => {
           )}
         </div>
       </div>
+
+      <ErpChanges changes={order.erp_changes} />
 
       {/* Follow Your Order Card */}
       <div className="card">

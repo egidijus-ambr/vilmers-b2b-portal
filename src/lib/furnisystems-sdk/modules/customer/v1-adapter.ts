@@ -25,6 +25,8 @@ import type {
   OrdersQueryResult,
   SearchCustomerResult,
 } from "./types"
+import { getOn } from "../../../env"
+import { erpChangeFields, phaseFields } from "../../../util/order-phase"
 
 // ---- wire types (camelCase, as served; nullable where the DTO allows) ----
 
@@ -161,6 +163,8 @@ export interface V1OrderListItem {
   id: string
   createdAt: string
   status: string
+  /** Stage 3; absent on older backends. */
+  phase?: N<string>
   type: N<string>
   code: string
   externalCode: N<string>
@@ -273,6 +277,8 @@ export interface V1OrderDetail extends Omit<V1OrderListItem, "items"> {
    * absent for old backends, orders without a discount, or hidden prices.
    */
   dealerDiscount?: N<V1OrderDealerDiscount>
+  /** Stage 3 AX change history; absent on older backends. */
+  erpChanges?: N<unknown[]>
 }
 
 export interface V1OrderDealerDiscount {
@@ -522,6 +528,7 @@ function orderBase(o: V1OrderListItem | V1OrderDetail): Order {
     created_at: o.createdAt,
     updated_at: o.createdAt,
     order_status: o.status,
+    ...phaseFields(o, getOn("NEXT_PUBLIC_ORDER_PHASE_UI")),
     confirmed_delivery_date: opt(o.confirmedDeliveryDate),
     // Order.metadata is not served by v1 (the portal reads no key of it).
     metadata: {},
@@ -780,6 +787,7 @@ export function mapV1OrderDetail(o: V1OrderDetail): OrderDetail {
   return {
     ...orderBase(o),
     preferred_delivery_date: opt(o.preferredDeliveryDate),
+    ...erpChangeFields(o, getOn("NEXT_PUBLIC_ORDER_PHASE_UI")),
     shipping_address: address(o.shippingAddress),
     billing_address: address(o.billingAddress),
     payment_method: o.paymentMethod

@@ -5,6 +5,7 @@ import { useRouter, useParams } from "next/navigation"
 import { formatPrice } from "@lib/util/money"
 import { capitalizeFirstLetter } from "@lib/util/string"
 import StatusBadge from "../status-badge"
+import PhaseBadge from "../phase-badge"
 import ReferencesTooltip from "../references-tooltip"
 import { FileText } from "lucide-react"
 import { Order } from "@lib/furnisystems-sdk/modules/customer/types"
@@ -260,6 +261,7 @@ const OrdersTable = ({
                   <StatusBadge
                     status={order.order_status || "AWAITING_CONFIRMATION"}
                   />
+                  <PhaseBadge phase={order.phase} />
                   {order.invoice_pdf_url && (
                     <InvoiceDownloadLink orderId={order.id} />
                   )}
@@ -533,6 +535,7 @@ const OrdersTable = ({
                       <StatusBadge
                         status={order.order_status || "AWAITING_CONFIRMATION"}
                       />
+                      <PhaseBadge phase={order.phase} />
                       {order.invoice_pdf_url && (
                         <InvoiceDownloadLink orderId={order.id} />
                       )}

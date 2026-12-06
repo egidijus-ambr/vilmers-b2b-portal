@@ -148,6 +148,14 @@ export function stripOrderDetailPrices(order: OrderDetail): OrderDetail {
     ...stripOrderPrices(order),
     dealer_discount: undefined,
     order_items_detail: order.order_items_detail?.map(stripOrderItemPrices),
+    // Stage 3 AX change history: only present with the phase UI flag on.
+    ...(order.erp_changes
+      ? {
+          erp_changes: order.erp_changes.filter(
+            (c) => c.field !== "totalPriceConfirmed"
+          ),
+        }
+      : {}),
   }
 }
 

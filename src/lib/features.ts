@@ -1,4 +1,4 @@
-import { getBool } from "@lib/env"
+import { getBool, getOn } from "@lib/env"
 
 /**
  * Centralized, typed feature flags — the single source of truth for the
@@ -24,6 +24,8 @@ export const features = {
     false
   ),
   showPvm: getBool("NEXT_PUBLIC_SHOW_PVM", false),
+  /** Stage 3: dealer order phase badge + AX change history. Only `on` enables. */
+  orderPhaseUi: getOn("NEXT_PUBLIC_ORDER_PHASE_UI"),
 } as const
 
 export type Features = typeof features

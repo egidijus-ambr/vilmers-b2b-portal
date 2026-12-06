@@ -339,5 +339,15 @@
   "out-of-stock": "Nicht auf Lager",
   "minimum-order-quantity": "Mindestbestellmenge: {{count}}",
   "variant-available-with-other-options": "Mit anderen Optionen verfügbar",
-  "variant-unavailable": "Nicht verfügbar"
+  "variant-unavailable": "Nicht verfügbar",
+  "phase-sent": "Gesendet",
+  "phase-received": "Eingegangen",
+  "phase-confirmed": "Von Vilmers bestätigt",
+  "phase-dispatched": "Versendet",
+  "phase-cancelled": "Storniert",
+  "erp-changes-title": "Änderungen aus dem Werk",
+  "erp-change-status": "Status",
+  "erp-change-price": "Bestätigter Preis",
+  "erp-change-delivery-date": "Bestätigtes Lieferdatum",
+  "erp-change-not-set": "nicht gesetzt"
 }

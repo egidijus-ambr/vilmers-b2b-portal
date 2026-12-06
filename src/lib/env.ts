@@ -33,6 +33,7 @@ const publicEnv: Record<string, string | undefined> = {
   NEXT_PUBLIC_SHOW_DELIVERY_SHIPPING_INFORMATION:
     process.env.NEXT_PUBLIC_SHOW_DELIVERY_SHIPPING_INFORMATION,
   NEXT_PUBLIC_SHOW_PVM: process.env.NEXT_PUBLIC_SHOW_PVM,
+  NEXT_PUBLIC_ORDER_PHASE_UI: process.env.NEXT_PUBLIC_ORDER_PHASE_UI,
 }
 
 /**
@@ -69,4 +70,16 @@ export function getString(
   defaultValue?: string
 ): string | undefined {
   return publicEnv[key] ?? defaultValue
+}
+
+/**
+ * Opt-in flag whose only enabling value is the exact string `on` (anything
+ * else, including `true`, `1` and unset, is off).
+ */
+export function parseOn(raw: string | undefined): boolean {
+  return raw === "on"
+}
+
+export function getOn(key: string): boolean {
+  return parseOn(publicEnv[key])
 }

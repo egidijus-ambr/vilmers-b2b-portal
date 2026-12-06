@@ -253,5 +253,15 @@
   "out-of-stock": "Nėra sandėlyje",
   "minimum-order-quantity": "Minimalus užsakymo kiekis: {{count}}",
   "variant-available-with-other-options": "Galima su kitais pasirinkimais",
-  "variant-unavailable": "Nepasiekiama"
+  "variant-unavailable": "Nepasiekiama",
+  "phase-sent": "Išsiųsta",
+  "phase-received": "Gauta",
+  "phase-confirmed": "Vilmers patvirtinta",
+  "phase-dispatched": "Išsiųsta klientui",
+  "phase-cancelled": "Atšaukta",
+  "erp-changes-title": "Gamyklos pakeitimai",
+  "erp-change-status": "Būsena",
+  "erp-change-price": "Patvirtinta kaina",
+  "erp-change-delivery-date": "Patvirtinta pristatymo data",
+  "erp-change-not-set": "nenustatyta"
 }

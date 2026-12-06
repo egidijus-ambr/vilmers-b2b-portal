@@ -202,6 +202,8 @@ export interface Order extends BaseEntity {
     account_code: string
   }
   order_item_references?: string[]
+  /** Dealer-facing phase (v1; only mapped with NEXT_PUBLIC_ORDER_PHASE_UI=on). */
+  phase?: import("../../../util/order-phase").OrderPhase
 }
 
 export interface OrderDetailAddress {
@@ -411,6 +413,8 @@ export interface OrderDetail extends Order {
   order_items_detail?: OrderDetailItem[]
   /** Server dealer-discount snapshot (v1 only); absent when none. */
   dealer_discount?: OrderDealerDiscount
+  /** AX change history, oldest first (v1; only mapped with NEXT_PUBLIC_ORDER_PHASE_UI=on). */
+  erp_changes?: import("../../../util/order-phase").OrderErpChange[]
 }
 
 export interface OrderDealerDiscount {

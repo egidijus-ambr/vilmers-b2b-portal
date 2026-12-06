@@ -1,7 +1,7 @@
 import React from "react"
 import { useTranslations } from "@lib/i18n"
 
-const orderStatusesTextKeys = {
+export const orderStatusesTextKeys = {
   AWAITING_SINCHRONIZATION: "submitted",
   MANUFACTURING: "manufacturing",
   AWAITING_CONFIRMATION: "waiting-for-confirmation",
