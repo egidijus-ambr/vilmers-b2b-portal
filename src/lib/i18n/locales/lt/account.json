@@ -256,7 +256,7 @@
   "variant-unavailable": "Nepasiekiama",
   "phase-sent": "Išsiųsta",
   "phase-received": "Gauta",
-  "phase-confirmed": "Vilmers patvirtinta",
+  "phase-confirmed": "{{brand}} patvirtinta",
   "phase-dispatched": "Išsiųsta klientui",
   "phase-cancelled": "Atšaukta",
   "erp-changes-title": "Gamyklos pakeitimai",

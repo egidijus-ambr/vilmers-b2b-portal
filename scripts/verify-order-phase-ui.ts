@@ -19,6 +19,9 @@ import {
   ErpChangesView,
   type ErpChangesFormat,
 } from "../src/modules/account/components/erp-changes/view"
+import { resolveBrandName } from "../src/lib/util/brand-name"
+import { readFileSync } from "fs"
+import { join } from "path"
 import { stripOrderDetailPrices } from "../src/lib/util/strip-prices"
 import {
   mapV1OrderDetail,
@@ -103,6 +106,22 @@ for (const p of ["sent", "received", "confirmed", "dispatched", "cancelled"] as 
     React.createElement(PhaseBadgeView, { phase: p, label: PHASE_LABEL_KEYS[p] })
   )
   assert(`${p} renders its label`, html.includes(`data-phase="${p}"`) && html.includes(PHASE_LABEL_KEYS[p]))
+}
+
+console.log("brand-neutral phase / erp copy")
+assert("company name wins", resolveBrandName(" Dominari Ltd ", "vilmers") === "Dominari Ltd")
+assert("falls back to theme", resolveBrandName(null, "dominari") === "Dominari")
+assert("blank falls back", resolveBrandName("  ", "vilmers") === "Vilmers")
+for (const lang of ["en", "de", "fr", "da", "lt"]) {
+  const json = JSON.parse(
+    readFileSync(join(__dirname, `../src/lib/i18n/locales/${lang}/account.json`), "utf8")
+  )
+  assert(`${lang}: phase-confirmed interpolates brand`, json["phase-confirmed"].includes("{{brand}}"))
+  const keys = Object.keys(json).filter((k) => /^(phase|erp)-/.test(k))
+  assert(
+    `${lang}: no hardcoded brand in phase-*/erp-*`,
+    keys.length > 0 && keys.every((k) => !/vilmers|dominari/i.test(json[k]))
+  )
 }
 
 console.log("changes list view")

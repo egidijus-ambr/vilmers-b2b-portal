@@ -256,7 +256,7 @@
   "variant-unavailable": "Ikke tilgængelig",
   "phase-sent": "Sendt",
   "phase-received": "Modtaget",
-  "phase-confirmed": "Bekræftet af Vilmers",
+  "phase-confirmed": "Bekræftet af {{brand}}",
   "phase-dispatched": "Afsendt",
   "phase-cancelled": "Annulleret",
   "erp-changes-title": "Ændringer fra fabrikken",

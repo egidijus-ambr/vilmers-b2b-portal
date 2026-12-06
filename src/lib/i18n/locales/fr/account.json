@@ -342,7 +342,7 @@
   "variant-unavailable": "Non disponible",
   "phase-sent": "Envoyée",
   "phase-received": "Reçue",
-  "phase-confirmed": "Confirmée par Vilmers",
+  "phase-confirmed": "Confirmée par {{brand}}",
   "phase-dispatched": "Expédiée",
   "phase-cancelled": "Annulée",
   "erp-changes-title": "Modifications de l'usine",
