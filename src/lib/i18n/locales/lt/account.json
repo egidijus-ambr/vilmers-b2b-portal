@@ -263,5 +263,7 @@
   "erp-change-status": "Būsena",
   "erp-change-price": "Patvirtinta kaina",
   "erp-change-delivery-date": "Patvirtinta pristatymo data",
-  "erp-change-not-set": "nenustatyta"
+  "erp-change-not-set": "nenustatyta",
+  "erp-changed-marker": "Pakeitė {{brand}}",
+  "erp-changed-tooltip": "{{brand}} pakeitė: {{fields}}"
 }

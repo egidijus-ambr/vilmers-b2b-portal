@@ -26,7 +26,11 @@ import type {
   SearchCustomerResult,
 } from "./types"
 import { getOn } from "../../../env"
-import { erpChangeFields, phaseFields } from "../../../util/order-phase"
+import {
+  erpChangeFields,
+  erpChangedMarkerFields,
+  phaseFields,
+} from "../../../util/order-phase"
 
 // ---- wire types (camelCase, as served; nullable where the DTO allows) ----
 
@@ -165,6 +169,9 @@ export interface V1OrderListItem {
   status: string
   /** Stage 3; absent on older backends. */
   phase?: N<string>
+  /** Stage 3 marker; hand-typed optional (older backends omit both). */
+  erpChanged?: N<boolean>
+  erpChangedFields?: N<string[]>
   type: N<string>
   code: string
   externalCode: N<string>
@@ -529,6 +536,7 @@ function orderBase(o: V1OrderListItem | V1OrderDetail): Order {
     updated_at: o.createdAt,
     order_status: o.status,
     ...phaseFields(o, getOn("NEXT_PUBLIC_ORDER_PHASE_UI")),
+    ...erpChangedMarkerFields(o, getOn("NEXT_PUBLIC_ORDER_PHASE_UI")),
     confirmed_delivery_date: opt(o.confirmedDeliveryDate),
     // Order.metadata is not served by v1 (the portal reads no key of it).
     metadata: {},

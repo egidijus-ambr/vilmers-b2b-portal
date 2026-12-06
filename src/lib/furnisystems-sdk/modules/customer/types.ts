@@ -204,6 +204,8 @@ export interface Order extends BaseEntity {
   order_item_references?: string[]
   /** Dealer-facing phase (v1; only mapped with NEXT_PUBLIC_ORDER_PHASE_UI=on). */
   phase?: import("../../../util/order-phase").OrderPhase
+  /** AX replaced an already-set value (v1 marker; only mapped with NEXT_PUBLIC_ORDER_PHASE_UI=on). */
+  erp_changed_fields?: import("../../../util/order-phase").ErpChangedField[]
 }
 
 export interface OrderDetailAddress {

@@ -263,5 +263,7 @@
   "erp-change-status": "Status",
   "erp-change-price": "Bekræftet pris",
   "erp-change-delivery-date": "Bekræftet leveringsdato",
-  "erp-change-not-set": "ikke angivet"
+  "erp-change-not-set": "ikke angivet",
+  "erp-changed-marker": "Ændret af {{brand}}",
+  "erp-changed-tooltip": "{{brand}} har ændret: {{fields}}"
 }

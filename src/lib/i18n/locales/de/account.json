@@ -349,5 +349,7 @@
   "erp-change-status": "Status",
   "erp-change-price": "Bestätigter Preis",
   "erp-change-delivery-date": "Bestätigtes Lieferdatum",
-  "erp-change-not-set": "nicht gesetzt"
+  "erp-change-not-set": "nicht gesetzt",
+  "erp-changed-marker": "Geändert von {{brand}}",
+  "erp-changed-tooltip": "{{brand}} hat geändert: {{fields}}"
 }

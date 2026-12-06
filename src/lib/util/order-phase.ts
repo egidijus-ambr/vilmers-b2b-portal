@@ -89,3 +89,29 @@ export function erpChangeFields(
   const changes = parseErpChanges(o.erpChanges)
   return changes.length ? { erp_changes: changes } : {}
 }
+
+/** Fields the list/detail DTOs can flag as "AX replaced a value it had set". */
+export type ErpChangedField = "totalPriceConfirmed" | "confirmedDeliveryDate"
+
+const CHANGED_FIELDS: readonly string[] = [
+  "totalPriceConfirmed",
+  "confirmedDeliveryDate",
+]
+
+/**
+ * The "changed by the factory" marker input. `erpChanged` / `erpChangedFields`
+ * are optional (prod backends before the Stage 3 marker send neither). Only
+ * `erpChanged === true` with at least one known field yields a marker.
+ * `confirmedDiffers` / `confirmedDelta` are deliberately never read.
+ */
+export function erpChangedMarkerFields(
+  o: { erpChanged?: unknown; erpChangedFields?: unknown },
+  enabled: boolean
+): { erp_changed_fields?: ErpChangedField[] } {
+  if (!enabled || o.erpChanged !== true) return {}
+  if (!Array.isArray(o.erpChangedFields)) return {}
+  const fields = CHANGED_FIELDS.filter((f) =>
+    (o.erpChangedFields as unknown[]).includes(f)
+  ) as ErpChangedField[]
+  return fields.length ? { erp_changed_fields: fields } : {}
+}

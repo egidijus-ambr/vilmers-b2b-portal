@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { getOn, parseOn } from "../src/lib/env"
 import {
   erpChangeFields,
+  erpChangedMarkerFields,
   parseErpChanges,
   parseOrderPhase,
   phaseFields,
@@ -19,10 +20,14 @@ import {
   ErpChangesView,
   type ErpChangesFormat,
 } from "../src/modules/account/components/erp-changes/view"
+import {
+  CHANGED_FIELD_KEYS,
+  ErpChangedMarkerView,
+} from "../src/modules/account/components/erp-changed-marker/view"
 import { resolveBrandName } from "../src/lib/util/brand-name"
 import { readFileSync } from "fs"
 import { join } from "path"
-import { stripOrderDetailPrices } from "../src/lib/util/strip-prices"
+import { stripOrderDetailPrices, stripOrderPrices } from "../src/lib/util/strip-prices"
 import {
   mapV1OrderDetail,
   mapV1OrderListItem,
@@ -164,6 +169,34 @@ assert(
   })()
 )
 assert("masked (null/null) price entry skipped", buildErpChangeRows([{ ...price, previous: null, new: null }], format).length === 0)
+
+console.log("erp changed marker (list rows)")
+const both = ["totalPriceConfirmed", "confirmedDeliveryDate"]
+assert("off: nothing mapped", Object.keys(erpChangedMarkerFields({ erpChanged: true, erpChangedFields: both }, false)).length === 0)
+assert("on: fields mapped", erpChangedMarkerFields({ erpChanged: true, erpChangedFields: both }, true).erp_changed_fields?.length === 2)
+assert("erpChanged false -> none", !("erp_changed_fields" in erpChangedMarkerFields({ erpChanged: false, erpChangedFields: both }, true)))
+assert("older backend (absent) -> none", Object.keys(erpChangedMarkerFields({}, true)).length === 0)
+assert("changed but no fields -> none", Object.keys(erpChangedMarkerFields({ erpChanged: true }, true)).length === 0)
+assert("garbage fields -> none", Object.keys(erpChangedMarkerFields({ erpChanged: true, erpChangedFields: ["x", 1, null] }, true)).length === 0)
+assert("unknown fields dropped", erpChangedMarkerFields({ erpChanged: true, erpChangedFields: ["x", "confirmedDeliveryDate"] }, true).erp_changed_fields?.join() === "confirmedDeliveryDate")
+assert("truthy non-true erpChanged -> none", Object.keys(erpChangedMarkerFields({ erpChanged: "true", erpChangedFields: both }, true)).length === 0)
+const mlist = mapV1OrderListItem({ ...list, erpChanged: true, erpChangedFields: ["confirmedDeliveryDate"], confirmedDiffers: true, confirmedDelta: 5 })
+if (ENV_ON) assert("on: adapter maps marker", mlist.erp_changed_fields?.join() === "confirmedDeliveryDate")
+else assert("off: adapter identical without marker", JSON.stringify(mlist) === JSON.stringify(legacyList))
+assert("confirmedDiffers/confirmedDelta never mapped", !/confirmedDiffers|confirmedDelta|confirmed_differs|confirmed_delta/.test(JSON.stringify(mlist)))
+const mhtml = renderToStaticMarkup(
+  React.createElement(ErpChangedMarkerView, { label: "Changed by Vilmers", tooltip: "Vilmers updated: Price, Delivery", fields: ["totalPriceConfirmed", "confirmedDeliveryDate"] })
+)
+assert("marker renders label + tooltip", mhtml.includes("Changed by Vilmers") && mhtml.includes('title="Vilmers updated: Price, Delivery"') && mhtml.includes("erp-changed-marker"))
+assert("field keys exist in all locales", ["en","de","fr","da","lt"].every((lang) => {
+  const j = JSON.parse(readFileSync(join(__dirname, `../src/lib/i18n/locales/${lang}/account.json`), "utf8"))
+  return Object.values(CHANGED_FIELD_KEYS).every((k) => j[k]) &&
+    j["erp-changed-marker"].includes("{{brand}}") && j["erp-changed-tooltip"].includes("{{brand}}") && j["erp-changed-tooltip"].includes("{{fields}}")
+}))
+const sp = stripOrderPrices({ total_price: 5, erp_changed_fields: ["totalPriceConfirmed", "confirmedDeliveryDate"] } as any) as any
+assert("strip-prices: price field removed, date kept", sp.erp_changed_fields?.join() === "confirmedDeliveryDate")
+const sp2 = stripOrderPrices({ total_price: 5, erp_changed_fields: ["totalPriceConfirmed"] } as any) as any
+assert("strip-prices: price-only marker disappears", sp2.erp_changed_fields === undefined)
 
 console.log("strip-prices")
 const od: any = { ...legacyDetail, erp_changes: [parseErpChanges([price])[0], parseErpChanges([status])[0]] }

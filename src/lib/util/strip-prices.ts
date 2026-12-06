@@ -90,10 +90,16 @@ export function stripOrderPrices<
     total_price: number
     total_price_confirmed?: number
     metadata?: Record<string, any>
+    erp_changed_fields?: string[]
   }
 >(order: T): T {
+  // "Price changed" is itself price information.
+  const changed = order.erp_changed_fields?.filter(
+    (f) => f !== "totalPriceConfirmed"
+  )
   return {
     ...order,
+    erp_changed_fields: changed?.length ? changed : undefined,
     total: undefined,
     total_price: 0,
     total_price_confirmed: undefined,

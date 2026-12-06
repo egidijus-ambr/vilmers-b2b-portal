@@ -6,6 +6,7 @@ import { formatPrice } from "@lib/util/money"
 import { capitalizeFirstLetter } from "@lib/util/string"
 import StatusBadge from "../status-badge"
 import PhaseBadge from "../phase-badge"
+import ErpChangedMarker from "../erp-changed-marker"
 import ReferencesTooltip from "../references-tooltip"
 import { FileText } from "lucide-react"
 import { Order } from "@lib/furnisystems-sdk/modules/customer/types"
@@ -257,14 +258,17 @@ const OrdersTable = ({
                     {formatDate(order.created_at, language)}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge
-                    status={order.order_status || "AWAITING_CONFIRMATION"}
-                  />
-                  <PhaseBadge phase={order.phase} />
-                  {order.invoice_pdf_url && (
-                    <InvoiceDownloadLink orderId={order.id} />
-                  )}
+                <div className="flex flex-col items-end gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge
+                      status={order.order_status || "AWAITING_CONFIRMATION"}
+                    />
+                    <PhaseBadge phase={order.phase} />
+                    {order.invoice_pdf_url && (
+                      <InvoiceDownloadLink orderId={order.id} />
+                    )}
+                  </div>
+                  <ErpChangedMarker fields={order.erp_changed_fields} />
                 </div>
               </div>
 
@@ -539,6 +543,9 @@ const OrdersTable = ({
                       {order.invoice_pdf_url && (
                         <InvoiceDownloadLink orderId={order.id} />
                       )}
+                    </div>
+                    <div className="mt-1">
+                      <ErpChangedMarker fields={order.erp_changed_fields} />
                     </div>
                   </td>
 
