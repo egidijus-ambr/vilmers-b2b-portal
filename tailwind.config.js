@@ -58,6 +58,11 @@ module.exports = {
         "white-80": "var(--color-white-80)",
         "beige-10": "rgb(var(--color-beige-10) / <alpha-value>)",
         "gray-inactive": "rgb(var(--color-gray-inactive) / <alpha-value>)",
+        // Validation feedback (cart line check)
+        danger: "rgb(var(--color-danger) / <alpha-value>)",
+        "danger-soft": "rgb(var(--color-danger-soft) / <alpha-value>)",
+        warning: "rgb(var(--color-warning) / <alpha-value>)",
+        "warning-soft": "rgb(var(--color-warning-soft) / <alpha-value>)",
         // Status Colors
         "status-completed": "rgb(var(--color-status-completed) / <alpha-value>)",
         "status-awaiting-payment":

@@ -365,6 +365,45 @@ async function main() {
     assert("knownOwner that disagrees -> refused", mismatch instanceof carts.CartScopeMismatchError)
     assert("mismatch message is user-readable (toActionError)",
       /selected customer has changed/.test(toActionError(new carts.CartScopeMismatchError(), "F").message))
+
+    console.log("Cart line validation (GET /me/carts/:id/validation)")
+    const validationBody = {
+      cartId: 12, orderable: false,
+      issues: [
+        { cartItemId: 501, severity: "block", code: "FABRIC_GROUP_DISABLED", message: "m", index: 0, combinationIndex: null, cartItemFabricId: 9, fabricGroupId: 3, fabricId: null, fabricCode: "F-1", ids: null },
+        { cartItemId: 502, severity: "warn", code: "PRICE_MISSING", message: "p", index: 1, combinationIndex: null, cartItemFabricId: null, fabricGroupId: null, fabricId: null, fabricCode: null, ids: null },
+        { cartItemId: "x", severity: "block", code: "BAD" },
+      ],
+    }
+    calls.length = 0
+    answer = () => json(200, validationBody)
+    const val = await carts.v1GetCartValidation(who, 12, "de")
+    const vcall = calls[0]
+    assert("validation: GET /me/carts/12/validation?locale=de with bearer + acting header",
+      vcall?.method === "GET" && /\/me\/carts\/12\/validation\?locale=de$/.test(vcall.url) &&
+      vcall.headers.Authorization === "Bearer T" && vcall.headers["X-Acting-Customer-Id"] === "42")
+    assert("validation: malformed issue dropped, orderable recomputed from the issues, lines by cartItemId",
+      val?.issues.length === 2 && val.orderable === false && val.issues[0].cartItemId === 501 && val.issues[1].severity === "warn")
+    calls.length = 0
+    await carts.v1GetCartValidation({ bearer: "T", actingCustomerId: null }, 12, "lt-LT")
+    assert("validation: no acting header when none, locale omitted unless two letters",
+      !("X-Acting-Customer-Id" in calls[0].headers) && !/locale=/.test(calls[0].url))
+    answer = () => json(200, { cartId: 12, orderable: false, issues: [{ cartItemId: 502, severity: "warn", code: "PRICE_MISSING", message: "" }] })
+    assert("validation: warn-only is orderable (warnings never block)", (await carts.v1GetCartValidation(who, 12))?.orderable === true)
+    answer = () => json(200, { nope: true })
+    assert("validation: not a validation body -> null", (await carts.v1GetCartValidation(who, 12)) === null)
+    answer = () => json(500, { status: 500, code: "INTERNAL" })
+    let verr: unknown = null
+    try { await carts.v1GetCartValidation(who, 12) } catch (e) { verr = e }
+    assert("validation: 5xx is thrown (the action turns it into {ok:false}, never a block)", (verr as { status?: number })?.status === 500)
+    const { validationFromOrderRefusal, issuesByLine } = require("../src/lib/furnisystems-sdk/modules/cart/validation") as typeof import("../src/lib/furnisystems-sdk/modules/cart/validation")
+    const refused = validationFromOrderRefusal(12, [
+      { index: 0, combinationIndex: null, cartItemId: 501, cartItemFabricId: 9, fabricCode: "F-1", reason: "FABRIC_COLOUR_MISSING" },
+      { index: 1, cartItemId: null, reason: "PRODUCT_HIDDEN" },
+    ])
+    assert("422 items -> block issues mapped by cartItemId (items without a line dropped)",
+      refused?.orderable === false && refused.issues.length === 1 && issuesByLine(refused).get(501)?.[0].code === "FABRIC_COLOUR_MISSING")
+    assert("422 with no usable items -> null", validationFromOrderRefusal(12, [{ index: 0, reason: "X" }]) === null)
   } finally {
     globalThis.fetch = realFetch
   }

@@ -8,6 +8,8 @@ import SofaConfigurationDetail from "@modules/common/components/sofa-configurati
 import { InlineReferenceEdit } from "@modules/common/components/product-items-table/inline-reference-edit"
 import { getItemName, localeMap } from "@lib/util/cart-item-display"
 import { useCanSeePrices } from "@lib/context/customer-context"
+import { CartLineIssueBadges } from "@modules/cart/components/validation"
+import { issuesByLine, type CartLineIssue } from "@lib/furnisystems-sdk/modules/cart/validation"
 
 // NOTE: this copy differs from the shared getItemName helper in
 // `@lib/util/cart-item-display` — it prefers `src_xs` before `src_thumbnail`.
@@ -106,10 +108,13 @@ function buildOrderDetailItem(item: FurnisystemsCartItem): any {
 function CartItemCard({
   item,
   readOnly = false,
+  issues,
   onMutationError,
 }: {
   item: FurnisystemsCartItem
   readOnly?: boolean
+  /** Validation issues of this line (live cart only). */
+  issues?: CartLineIssue[]
   onMutationError?: (error: unknown) => void
 }) {
   const { t, language } = useTranslations("account")
@@ -162,7 +167,9 @@ function CartItemCard({
   }
 
   return (
-    <div className="bg-white ">
+    <div className="bg-white " data-testid={issues?.length ? "cart-item-invalid" : undefined}>
+      {/* Issues sit above both layouts, once. */}
+      {issues && issues.length > 0 && <CartLineIssueBadges issues={issues} />}
       {/* Mobile layout — below small: breakpoint only */}
       <div className="small:hidden p-4">
         {/* Top row: image + text details */}
@@ -463,6 +470,9 @@ const ItemsTemplate = ({
   // Initial loading is handled by CartTemplate (skeleton); a background
   // refresh keeps rendering the current items until the new ones arrive.
   const items = itemsProp ?? ctx.items
+  // Issues only for the live cart (a read-only snapshot has none); lines are
+  // located by cart item id, never by the issue `index`.
+  const byLine = !itemsProp && !readOnly ? issuesByLine(ctx.validation) : null
 
   return (
     <div className="flex flex-col gap-y-4">
@@ -477,6 +487,7 @@ const ItemsTemplate = ({
             key={item.id}
             item={item}
             readOnly={readOnly}
+            issues={byLine?.get(item.id)}
             onMutationError={onMutationError}
           />
         ))}

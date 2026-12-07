@@ -14,6 +14,8 @@ export type PaletteErrorItem = {
 }
 
 export const FABRIC_NOT_IN_PALETTE = "FABRIC_NOT_IN_PALETTE"
+/** POST /me/orders 422: a cart line is not orderable (see modules/cart/validation.ts). */
+export const CART_LINE_INVALID = "CART_LINE_INVALID"
 /** Order rejected because the buyer is missing/unauthorised (e.g. reason NO_ACCOUNT_CODE). */
 export const ORDER_BUYER_NOT_AUTHORIZED = "ORDER_BUYER_NOT_AUTHORIZED"
 /** Add-to-cart refused: the acting customer / active cart changed (e.g. in another tab). Mirrors addCartItemAction. */

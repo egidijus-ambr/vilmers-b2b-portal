@@ -8,6 +8,7 @@ import {
   CartSummary,
   FurnisystemsCart,
 } from "@lib/furnisystems-sdk/modules/cart/types"
+import type { CartValidation } from "@lib/furnisystems-sdk/modules/cart/validation"
 import { getActingCustomer } from "./acting-customer"
 import { getOrderingState } from "./ordering"
 import {
@@ -23,6 +24,7 @@ import {
   v1DeleteCart,
   v1GetActiveCart,
   v1GetCart,
+  v1GetCartValidation,
   v1ListCarts,
   v1RemoveCartItem,
   v1RenameCart,
@@ -402,5 +404,37 @@ export const removeCartItemAction = async (
       ok: false,
       error: toActionError(error, "Failed to remove item"),
     }
+  }
+}
+
+/**
+ * Per-line validation of a cart (v1 GET /me/carts/:id/validation). NEVER
+ * throws and never blocks anything by itself: any failure (network, 5xx,
+ * 401 -> legacy session, a cart that is not the caller's) answers
+ * {ok:false}; the order path enforces regardless, so the caller just logs
+ * and carries on. The call also silently relinks lost fabric colours on
+ * the cart server-side.
+ */
+export const validateCartAction = async (
+  cartId: number,
+  locale?: string
+): Promise<{ ok: true; validation: CartValidation } | { ok: false }> => {
+  unstable_noStore()
+
+  try {
+    const validation = await validateSession()
+    if (!validation.isValid) return { ok: false }
+    const result = await runCartCall<CartValidation | null>("validateCart", {
+      v1: async (bearer) => v1GetCartValidation(await v1Caller(bearer), cartId, locale),
+      // No GraphQL equivalent: a legacy-only session is simply not validated.
+      graphql: async () => null,
+    })
+    return result ? { ok: true, validation: result } : { ok: false }
+  } catch (error) {
+    console.error(
+      "[validateCartAction] Cart validation failed:",
+      error instanceof Error ? error.name : error
+    )
+    return { ok: false }
   }
 }

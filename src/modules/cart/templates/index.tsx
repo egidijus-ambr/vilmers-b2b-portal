@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import ItemsTemplate from "./items"
 import EmptyCartMessage from "../components/empty-cart-message"
 import SignInPrompt from "../components/sign-in-prompt"
@@ -13,6 +13,7 @@ import { useCustomer } from "@lib/context/customer-context"
 import { CartBusyError, useCart } from "@lib/context/cart-context"
 import { FurnisystemsCartItem } from "@lib/furnisystems-sdk/modules/cart/types"
 import { useTranslations } from "@lib/i18n"
+import { CartValidationBanner } from "@modules/cart/components/validation"
 
 const CartTemplate = ({
   items: itemsProp,
@@ -35,6 +36,28 @@ const CartTemplate = ({
   const items = itemsProp ?? ctx.items
   const isLoading = bound && ctx.isLoading
   const isMutating = bound && ctx.isMutating
+  const { revalidateCart } = ctx
+  const liveCart = ctx.cart
+  // Validate the live cart on load and after every cart change (a mutation
+  // refreshes the cart, which changes this signature). Read-only snapshots
+  // (`items` prop, e.g. a saved cart) are never validated. revalidateCart
+  // does not refresh the cart, so this cannot loop.
+  const cartSignature = useMemo(
+    () =>
+      liveCart
+        ? `${liveCart.id}:${liveCart.items
+            .map((i) => `${i.id}x${i.quantity ?? 1}`)
+            .join(",")}`
+        : null,
+    [liveCart]
+  )
+  const shouldValidate = bound && !readOnly && !isLoading && items.length > 0
+  useEffect(() => {
+    if (!shouldValidate || !cartSignature) return
+    void revalidateCart()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldValidate, cartSignature])
+  const validation = bound && !readOnly ? ctx.validation : null
   const [errorToast, setErrorToast] = useState<string | null>(null)
 
   const handleMutationError = useCallback(
@@ -55,6 +78,11 @@ const CartTemplate = ({
     <div className="pb-12" data-testid="cart-container">
       {items.length > 0 ? (
         <div className="relative" aria-busy={isMutating}>
+          {validation && (
+            <div className="mb-6">
+              <CartValidationBanner validation={validation} />
+            </div>
+          )}
           <div
             className="grid grid-cols-1 small:grid-cols-3 gap-6"
             // Blocks every control (incl. the checkout / offer links, which

@@ -42,6 +42,12 @@ export const dominari: Theme = {
     // Identical to Vilmers today, but tokenized independently per brand.
     navy: "#1e2a3a",
     "navy-hover": "#2a3a4a",
+    // Validation feedback (cart line check): block = red, warn = amber. The
+    // `-soft` tints are the banner / badge backgrounds.
+    danger: "#B42318",
+    "danger-soft": "#FDECEA",
+    warning: "#9A6700",
+    "warning-soft": "#FFF4D6",
     // Status Colors
     "status-completed": "#A8C014",
     "status-awaiting-payment": "#E07E5A",

@@ -54,6 +54,12 @@ export const vilmers: Theme = {
     // and opacity modifiers (e.g. `hover:bg-configurator-accent/10`) work.
     navy: "#1e2a3a",
     "navy-hover": "#2a3a4a",
+    // Validation feedback (cart line check): block = red, warn = amber. The
+    // `-soft` tints are the banner / badge backgrounds.
+    danger: "#B42318",
+    "danger-soft": "#FDECEA",
+    warning: "#9A6700",
+    "warning-soft": "#FFF4D6",
     // Status Colors
     "status-completed": "#A8C014",
     "status-awaiting-payment": "#E07E5A",

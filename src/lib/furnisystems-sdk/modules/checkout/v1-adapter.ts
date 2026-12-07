@@ -260,6 +260,8 @@ export type CheckoutFailureKind =
   | "cart-gone"
   /** 422 FABRIC_NOT_IN_PALETTE: paletteErrorMessage(code, items). */
   | "palette"
+  /** 422 CART_LINE_INVALID: block issues per cart line (items[].cartItemId); back to the cart. */
+  | "lines-invalid"
   /** Other 422 (empty cart, no account code, address not the customer's ...): show `message`. */
   | "unprocessable"
   /** 400: the body was refused (should not happen: the builder validates). */
@@ -288,6 +290,9 @@ export interface CheckoutFailure {
     fabricCode: string | null
     fabricGroupId: number | null
     reason: string
+    /** CART_LINE_INVALID only. */
+    cartItemId?: number | null
+    cartItemFabricId?: number | null
   }[]
   /** The form should reload the cart (refreshCart). */
   reloadCart: boolean
@@ -311,6 +316,8 @@ export function mapPlaceOrderProblem(p: ProblemLike): CheckoutFailure {
       return { kind: "cart-gone", code, reloadCart: true }
     case p.status === 422 && code === "FABRIC_NOT_IN_PALETTE":
       return { kind: "palette", code, items: p.items ?? [], reloadCart: false }
+    case p.status === 422 && code === "CART_LINE_INVALID":
+      return { kind: "lines-invalid", code, items: p.items ?? [], reloadCart: false }
     case p.status === 422:
       return { kind: "unprocessable", message: detail, code, reloadCart: false }
     case p.status === 400:

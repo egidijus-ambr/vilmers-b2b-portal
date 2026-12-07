@@ -184,6 +184,18 @@ async function main() {
   assert("409 -> cart-changed, detail shown, cart reloaded", eq(m(409, "CONFLICT", "Out of stock: SOFA-1"), { kind: "cart-changed", message: "Out of stock: SOFA-1", code: "CONFLICT", reloadCart: true }))
   assert("404 -> cart-gone, cart reloaded", m(404, "NOT_FOUND").kind === "cart-gone" && m(404).reloadCart)
   assert("422 other -> unprocessable with detail, no reload", eq(m(422, "UNPROCESSABLE", "The cart is empty"), { kind: "unprocessable", message: "The cart is empty", code: "UNPROCESSABLE", reloadCart: false }))
+  const inv = m(422, "CART_LINE_INVALID", "d", [{ index: 0, combinationIndex: null, cartItemId: 501, cartItemFabricId: 9, fabricId: null, fabricCode: "F-1", fabricGroupId: 3, reason: "FABRIC_COLOUR_MISSING" }])
+  assert("422 CART_LINE_INVALID -> lines-invalid with the items (cartItemId kept), no reload",
+    inv.kind === "lines-invalid" && inv.items?.[0].cartItemId === 501 && !inv.reloadCart)
+  let linesProblem: V1ProblemError | null = null
+  try {
+    await v1DataPost({ restApiUrl: "http://b/api", fetch: stubFetch(() => json(422, {
+      status: 422, code: "CART_LINE_INVALID", detail: "d",
+      items: [{ index: 0, combinationIndex: null, cartItemId: 501, cartItemFabricId: 9, fabricId: 1, fabricCode: "F-1", fabricGroupId: 3, reason: "PRODUCT_HIDDEN" }],
+    }), []), bffHeaders: async () => ({}) }, { path: "/me/orders", body: {}, bearer: "T" })
+  } catch (e) { linesProblem = e as V1ProblemError }
+  assert("real 422 CART_LINE_INVALID problem+json keeps cartItemId / cartItemFabricId through the v1 client",
+    linesProblem?.items[0]?.cartItemId === 501 && linesProblem?.items[0]?.cartItemFabricId === 9 && mapPlaceOrderProblem(linesProblem!).kind === "lines-invalid")
   assert("400 -> invalid", m(400, "VALIDATION_FAILED").kind === "invalid")
   assert("429 / 503 / 403 -> generic failed, no reload", ["failed"].includes(m(429).kind) && m(503).kind === "failed" && m(403).kind === "failed" && !m(503).reloadCart)
   assert("no answer (0) / 500 / 502 / 504 -> unconfirmed + reload (no retry)", [0, 500, 502, 504].every((s) => m(s).kind === "unconfirmed" && m(s).reloadCart))

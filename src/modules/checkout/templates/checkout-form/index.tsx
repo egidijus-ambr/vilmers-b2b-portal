@@ -12,6 +12,7 @@ import {
   toCalendarDay,
   type CheckoutFailure,
 } from "@lib/furnisystems-sdk/modules/checkout/v1-adapter"
+import { validationFromOrderRefusal } from "@lib/furnisystems-sdk/modules/cart/validation"
 import { useTranslations } from "@lib/i18n"
 import { paletteErrorMessage } from "@lib/fabric-palettes/palette-error-message"
 import DeliveryAddressForm, { AddressFormData } from "@modules/checkout/components/delivery-address-form"
@@ -34,7 +35,7 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
   const router = useRouter()
   const params = useParams()
   const languageCode = params.languageCode as string
-  const { cart, refreshCart } = useCart()
+  const { cart, refreshCart, revalidateCart, applyCartValidation } = useCart()
   const { t: tc } = useTranslations("common")
   const { actingCustomer: customer, canActForCustomers } = useActingCustomer() as {
     actingCustomer: any
@@ -113,6 +114,8 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
     switch (failure.kind) {
       case "cart-changed":
         return failure.message || tc("checkout-cart-changed")
+      case "lines-invalid":
+        return tc("cart-validation-order-refused")
       case "cart-gone":
         return tc("checkout-cart-not-available")
       case "unprocessable":
@@ -146,6 +149,17 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
 
     let navigating = false
     try {
+      // Re-validate right before ordering. A not-orderable cart never reaches
+      // the order call: back to the cart, which shows the banner and the
+      // per-line reasons (the validation is already in the cart context). A
+      // failed / timed out validation returns null (logged by the context)
+      // and does NOT block: the backend order path enforces on its own.
+      const pre = await revalidateCart()
+      if (pre && !pre.orderable) {
+        router.push(`/${languageCode}/cart`)
+        return
+      }
+
       let result: PlaceOrderResult
       try {
         result = await placeCheckoutOrderAction({
@@ -176,6 +190,18 @@ const CheckoutForm = forwardRef<CheckoutFormHandle, CheckoutFormProps>(function 
         window.location.href = `/${languageCode}/account/orders/details/${encodeURIComponent(
           String(result.orderId)
         )}?placed=1`
+        return
+      }
+      if (result.failure.kind === "lines-invalid") {
+        // 422 CART_LINE_INVALID: the same outcome as a failed pre-check. Map
+        // the refused items to their lines (cartItemId) and show them on the
+        // cart page. Without usable items the cart page validates on load.
+        const refused =
+          cart?.id != null
+            ? validationFromOrderRefusal(Number(cart.id), result.failure.items)
+            : null
+        if (refused) applyCartValidation(refused)
+        router.push(`/${languageCode}/cart`)
         return
       }
       setError(failureMessage(result.failure))

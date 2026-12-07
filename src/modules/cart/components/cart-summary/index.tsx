@@ -39,6 +39,9 @@ export default function CartSummary({
   // While a cart mutation is in flight the default actions render as disabled
   // buttons instead of links (CartTemplate also marks the area `inert`).
   const busy = !itemsProp && ctx.isMutating
+  // Known not orderable (a line blocks the order): checkout stays disabled
+  // until it is removed. Unknown (not validated / call failed) never blocks.
+  const blockedByValidation = !itemsProp && ctx.validation?.orderable === false
 
   const formatPrice = (price: number): string => {
     return new Intl.NumberFormat(localeMap[language] || "en-GB", {
@@ -151,7 +154,7 @@ export default function CartSummary({
       <div className="mt-6">
         {children ?? (
           <>
-            {blockedNoActingCustomer || busy ? (
+            {blockedNoActingCustomer || busy || blockedByValidation ? (
               <Button
                 className="w-full"
                 disabled
@@ -159,7 +162,9 @@ export default function CartSummary({
                 title={
                   blockedNoActingCustomer
                     ? tc("checkout-select-customer-title")
-                    : undefined
+                    : blockedByValidation
+                      ? tc("cart-validation-checkout-disabled")
+                      : undefined
                 }
               >
                 {t("proceed-to-checkout")}

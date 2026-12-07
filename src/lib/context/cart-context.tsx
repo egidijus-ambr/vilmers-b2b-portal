@@ -1,8 +1,9 @@
 "use client"
 
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react"
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { FurnisystemsCart, FurnisystemsCartItem, AddCartItemInput } from "@lib/furnisystems-sdk/modules/cart/types"
-import { addCartItemAction, getActiveCartAction, removeCartItemAction, updateCartItemQuantityAction, updateCartItemReferenceAction, renameCartAction, setActiveCartAction, startNewCartAction } from "@lib/data/carts"
+import { addCartItemAction, validateCartAction, getActiveCartAction, removeCartItemAction, updateCartItemQuantityAction, updateCartItemReferenceAction, renameCartAction, setActiveCartAction, startNewCartAction } from "@lib/data/carts"
+import type { CartValidation } from "@lib/furnisystems-sdk/modules/cart/validation"
 import { ACTING_CUSTOMER_REQUIRED, CART_CHANGED, PaletteActionError } from "@lib/fabric-palettes/palette-error"
 import { useParams, useRouter } from "next/navigation"
 import { useActingCustomer } from "./acting-customer-context"
@@ -28,6 +29,21 @@ interface CartContextValue {
   updateItemReference: (cartItemId: number, reference: string) => Promise<void>
   removeItem: (cartItemId: number) => Promise<void>
   refreshCart: () => Promise<void>
+  /**
+   * Per-line validation of the current cart (GET /me/carts/:id/validation),
+   * or null when unknown (not asked yet, failed, another cart). Only fetched
+   * when a consumer calls revalidateCart (the cart page, the checkout);
+   * never on a global cart refresh. Unknown never blocks anything.
+   */
+  validation: CartValidation | null
+  /**
+   * Validates the current cart now. Resolves with the result, or null when
+   * the call failed / timed out / there is no cart: a failure is logged and
+   * NEVER blocks (the order path enforces on its own).
+   */
+  revalidateCart: () => Promise<CartValidation | null>
+  /** Sets the validation from another source (a 422 CART_LINE_INVALID). */
+  applyCartValidation: (validation: CartValidation) => void
   saveActiveCart: (name: string) => Promise<{ ok: boolean; error?: string }>
   startNewCart: () => Promise<{ ok: boolean; error?: string }>
   switchActiveCart: (cartId: number) => Promise<{ ok: boolean; error?: string }>
@@ -61,6 +77,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 const CART_ACTION_TIMEOUT_MS = 10_000
+const CART_VALIDATION_TIMEOUT_MS = 8_000
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { actingCustomer, ordering } = useActingCustomer()
@@ -75,6 +92,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     ownerId: number | undefined
     cart: FurnisystemsCart | null
   }>({ ownerId: undefined, cart: null })
+  // Last validation, kept with the customer and cart it belongs to and only
+  // exposed while both still match (like `cart`).
+  const [validationState, setValidationState] = useState<{
+    ownerId: number | undefined
+    validation: CartValidation | null
+  }>({ ownerId: undefined, validation: null })
+  // Sequence of validation requests: only the latest result is applied.
+  const validationSeqRef = useRef(0)
   // Number of in-flight mutations. The ref is the lock (synchronous, so two
   // clicks in the same frame cannot both pass); the state mirrors it for
   // rendering.
@@ -85,6 +110,36 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const cartIsForCurrentCustomer =
     customerId != null && cartState.ownerId === customerId
   const cart = cartIsForCurrentCustomer ? cartState.cart : null
+
+  // Only issues of lines that still exist count: right after a removal (or
+  // for a refused order whose line has gone) a stale issue must neither show
+  // a banner without a badge nor keep checkout disabled. `orderable` is
+  // recomputed from the surviving issues.
+  const validation = useMemo<CartValidation | null>(() => {
+    const v = validationState.validation
+    if (
+      !cartIsForCurrentCustomer ||
+      !cart ||
+      validationState.ownerId !== customerId ||
+      v?.cartId !== cart.id
+    ) {
+      return null
+    }
+    const live = new Set(cart.items.map((i) => i.id))
+    const issues = v.issues.filter((i) => live.has(i.cartItemId))
+    return {
+      cartId: v.cartId,
+      issues,
+      orderable: !issues.some((i) => i.severity === "block"),
+    }
+  }, [validationState, cartIsForCurrentCustomer, cart, customerId])
+
+  // Latest cart, read by the async validation. Assigned DURING render (not in
+  // an effect): a child's passive effect (CartTemplate's validate-on-load)
+  // runs before this provider's effects in the same commit and would read a
+  // stale / null ref.
+  const cartRef = useRef(cart)
+  cartRef.current = cart
 
   // Latest acting customer, read by async fetches to drop responses that
   // arrive after the acting customer changed.
@@ -151,6 +206,57 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const requestedFor = customerId
     await loadCart(requestedFor, () => customerIdRef.current !== requestedFor)
   }, [customerId, loadCart])
+
+  const revalidateCart = useCallback(async (): Promise<CartValidation | null> => {
+    const current = cartRef.current
+    if (!customerId || !current) return null
+    const requestedFor = customerId
+    const cartId = current.id
+    const seq = ++validationSeqRef.current
+    const isStale = () =>
+      validationSeqRef.current !== seq ||
+      customerIdRef.current !== requestedFor ||
+      cartRef.current?.id !== cartId
+    try {
+      const res = await withTimeout(
+        validateCartAction(cartId, uiLanguage),
+        CART_VALIDATION_TIMEOUT_MS,
+        "validateCartAction"
+      )
+      if (!res.ok) throw new Error("cart validation unavailable")
+      if (isStale()) return res.validation
+      setValidationState({ ownerId: requestedFor, validation: res.validation })
+      return res.validation
+    } catch (error) {
+      // Never blocks: the backend order path enforces anyway.
+      console.error("[CartContext] Cart validation failed:", error)
+      if (isStale()) return null
+      // Keep what is known about lines that still exist (e.g. the issues of a
+      // refused order); drop issues of lines that were removed meanwhile.
+      setValidationState((prev) => {
+        const live = new Set((cartRef.current?.items ?? []).map((i) => i.id))
+        const kept = prev.validation?.cartId === cartId
+          ? prev.validation.issues.filter((i) => live.has(i.cartItemId))
+          : []
+        return {
+          ownerId: requestedFor,
+          validation: kept.length
+            ? { cartId, issues: kept, orderable: !kept.some((i) => i.severity === "block") }
+            : null,
+        }
+      })
+      return null
+    }
+  }, [customerId, uiLanguage])
+
+  const applyCartValidation = useCallback(
+    (next: CartValidation) => {
+      if (!customerId) return
+      validationSeqRef.current += 1
+      setValidationState({ ownerId: customerId, validation: next })
+    },
+    [customerId]
+  )
 
   useEffect(() => {
     // Drop the previous customer's cart: until this fetch resolves `cart` is
@@ -351,6 +457,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updateItemReference,
         removeItem,
         refreshCart,
+        validation,
+        revalidateCart,
+        applyCartValidation,
         saveActiveCart,
         startNewCart,
         switchActiveCart,

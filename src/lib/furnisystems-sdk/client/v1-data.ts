@@ -51,6 +51,9 @@ export interface V1ProblemItem {
   fabricCode: string | null
   fabricGroupId: number | null
   reason: string
+  /** 422 CART_LINE_INVALID only: the offending cart line / its fabric row. */
+  cartItemId?: number | null
+  cartItemFabricId?: number | null
 }
 
 /** A v1 call that did not answer 2xx (status 0 = no HTTP answer at all). */
@@ -195,6 +198,8 @@ async function problemFrom(
           fabricCode: str(e.fabricCode),
           fabricGroupId: num(e.fabricGroupId),
           reason: str(e.reason) ?? "",
+          cartItemId: num(e.cartItemId),
+          cartItemFabricId: num(e.cartItemFabricId),
         }))
     : []
   const retryAfterRaw = response.headers.get("retry-after")

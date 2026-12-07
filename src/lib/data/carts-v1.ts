@@ -45,6 +45,11 @@ import {
   type V1CartOffer,
   type V1CartSummary,
 } from "@lib/furnisystems-sdk/modules/cart/v1-adapter"
+import {
+  mapV1CartValidation,
+  v1CartValidationQuery,
+  type CartValidation,
+} from "@lib/furnisystems-sdk/modules/cart/validation"
 import type {
   AddCartItemInput,
   CartSummary,
@@ -164,6 +169,25 @@ export async function v1GetCart(c: V1CartCaller, cartId: number): Promise<Furnis
     actingCustomerId: c.actingCustomerId,
   })
   return mapV1Cart(body)
+}
+
+/**
+ * GET /me/carts/:id/validation: the per-line check POST /me/orders applies
+ * (it first silently relinks lost fabric colours on the cart). Sends the
+ * acting header like every cart read. null = the answer was not a validation.
+ */
+export async function v1GetCartValidation(
+  c: V1CartCaller,
+  cartId: number,
+  locale?: string | null
+): Promise<CartValidation | null> {
+  const body = await v1DataGet<unknown>(deps(), {
+    path: path(cartId, "/validation"),
+    query: v1CartValidationQuery(locale),
+    bearer: c.bearer,
+    actingCustomerId: c.actingCustomerId,
+  })
+  return mapV1CartValidation(body)
 }
 
 export async function v1StartNewCart(c: V1CartCaller): Promise<FurnisystemsCart> {
