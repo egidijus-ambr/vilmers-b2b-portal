@@ -208,7 +208,7 @@ async function main() {
   assert("no invoice -> undefined", mapV1OrderListItem({ ...li, hasInvoice: false, invoiceUrl: null }).invoice_pdf_url === undefined)
   assert("display_id falls back to code", mapV1OrderListItem({ ...li, externalCode: null }).display_id === "O-1")
   assert("references", eq(o.order_item_references, ["ref-a"]) && o.items?.length === 2)
-  assert("purchaser / sub-account", eq(o.purchased_by, { name: "Buyer", account_code: "B1" }) && eq(o.purchased_subAccount, { name: "Shop" }))
+  assert("purchaser / sub-account", eq(o.purchased_by, { id: 1, name: "Buyer", company_name: null, account_code: "B1" }) && eq(o.purchased_subAccount, { name: "Shop" }))
   const page = mapV1OrderPage({ data: [li], meta: { page: 2, pageSize: 10, totalCount: 25, totalPages: 3 } }, 10)
   assert("page meta -> GraphQL pagination", page.totalCount === 25 && page.currentPage === 2 && page.totalPages === 3 && page.hasNextPage && page.hasPreviousPage && page.orders.length === 1)
   const last = mapV1OrderPage({ data: [], meta: { page: 1, pageSize: 10, totalCount: 0, totalPages: 0 } }, 10)

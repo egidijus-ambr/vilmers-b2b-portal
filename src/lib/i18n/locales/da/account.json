@@ -265,5 +265,11 @@
   "erp-change-delivery-date": "Bekræftet leveringsdato",
   "erp-change-not-set": "ikke angivet",
   "erp-changed-marker": "Ændret af {{brand}}",
-  "erp-changed-tooltip": "{{brand}} har ændret: {{fields}}"
+  "erp-changed-tooltip": "{{brand}} har ændret: {{fields}}",
+  "orders-customer-filter": "Kunde",
+  "orders-customer-filter-all": "Alle kunder",
+  "orders-customer-filter-search": "Søg kunder...",
+  "orders-customer-filter-clear": "Vis alle kunder",
+  "orders-customer-filter-empty": "Ingen kunder fundet",
+  "orders-customer-filter-error": "Kunderne kunne ikke indlæses. Prøv igen."
 }

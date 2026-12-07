@@ -198,7 +198,11 @@ export interface Order extends BaseEntity {
     name: string
   }
   purchased_by?: {
+    /** v1 only: the ordering customer's id */
+    id?: number
     name: string
+    /** v1 only: `Customer.b2b_company_name` */
+    company_name?: string | null
     account_code: string
   }
   order_item_references?: string[]

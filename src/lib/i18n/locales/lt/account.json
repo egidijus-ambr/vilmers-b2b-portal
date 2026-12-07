@@ -265,5 +265,11 @@
   "erp-change-delivery-date": "Patvirtinta pristatymo data",
   "erp-change-not-set": "nenustatyta",
   "erp-changed-marker": "Pakeitė {{brand}}",
-  "erp-changed-tooltip": "{{brand}} pakeitė: {{fields}}"
+  "erp-changed-tooltip": "{{brand}} pakeitė: {{fields}}",
+  "orders-customer-filter": "Klientas",
+  "orders-customer-filter-all": "Visi klientai",
+  "orders-customer-filter-search": "Ieškoti klientų...",
+  "orders-customer-filter-clear": "Rodyti visus klientus",
+  "orders-customer-filter-empty": "Klientų nerasta",
+  "orders-customer-filter-error": "Nepavyko įkelti klientų. Bandykite dar kartą."
 }

@@ -183,7 +183,13 @@ export interface V1OrderListItem {
   invoiceCode: N<string>
   hasInvoice: boolean
   invoiceUrl: N<string>
-  purchasedBy: N<{ id?: number; name: N<string>; accountCode: N<string> }>
+  /** The ordering customer (`companyName`: backend 2026-12-06, additive). */
+  purchasedBy: N<{
+    id?: number
+    name: N<string>
+    companyName?: N<string>
+    accountCode: N<string>
+  }>
   login?: N<{ id: string; name: N<string>; subAccount?: N<{ name: N<string> }> }>
   subAccount: N<{ id?: number; name: N<string> }>
   items?: N<{ id: number; reference: N<string> }[]>
@@ -553,7 +559,12 @@ function orderBase(o: V1OrderListItem | V1OrderDetail): Order {
     order_external_code: opt(o.externalCode),
     purchased_subAccount: o.subAccount ? { name: o.subAccount.name ?? "" } : undefined,
     purchased_by: o.purchasedBy
-      ? { name: o.purchasedBy.name ?? "", account_code: o.purchasedBy.accountCode ?? "" }
+      ? {
+          id: o.purchasedBy.id,
+          name: o.purchasedBy.name ?? "",
+          company_name: o.purchasedBy.companyName ?? null,
+          account_code: o.purchasedBy.accountCode ?? "",
+        }
       : undefined,
   }
 }

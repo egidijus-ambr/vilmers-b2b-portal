@@ -351,5 +351,11 @@
   "erp-change-delivery-date": "Bestätigtes Lieferdatum",
   "erp-change-not-set": "nicht gesetzt",
   "erp-changed-marker": "Geändert von {{brand}}",
-  "erp-changed-tooltip": "{{brand}} hat geändert: {{fields}}"
+  "erp-changed-tooltip": "{{brand}} hat geändert: {{fields}}",
+  "orders-customer-filter": "Kunde",
+  "orders-customer-filter-all": "Alle Kunden",
+  "orders-customer-filter-search": "Kunden suchen...",
+  "orders-customer-filter-clear": "Alle Kunden anzeigen",
+  "orders-customer-filter-empty": "Keine Kunden gefunden",
+  "orders-customer-filter-error": "Kunden konnten nicht geladen werden. Bitte erneut versuchen."
 }

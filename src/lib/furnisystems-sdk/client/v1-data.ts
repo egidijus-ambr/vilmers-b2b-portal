@@ -407,8 +407,9 @@ export async function withActingRetry<T>(
 }
 
 /**
- * `onStaleActing` for resources the acting header NARROWS (an order, its
- * invoice, a company file: D4). There a 404 with the header followed by a
+ * `onStaleActing` for resources the acting header NARROWS (a company file;
+ * orders and their invoices no longer are: they are read as the session,
+ * docs/architecture/agent-all-orders.md). There a 404 with the header followed by a
  * 200 without it only says "this resource is outside the acting customer's
  * scope" (e.g. an agent acting for X opens an order of managed customer Y
  * from an old tab), not that the acting id is stale. So the cookie is only

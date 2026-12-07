@@ -4,6 +4,10 @@ Status: IMPLEMENTED 2026-12-05 (portal branch `fix/acting-impersonated-agent`,
 backend branch `fix/acting-impersonated-agent`). The owner decided D8: **lifted**
 (option B below). Sibling of `account-data-loading.md`.
 
+Orders are NOT scoped by the acting customer (owner decision 2026-12-06): an
+acting session lists every customer it may act for, with a customer filter.
+See `agent-all-orders.md`.
+
 ## The design as built
 
 **Backend (one rule, `src/auth/acting.ts`).**

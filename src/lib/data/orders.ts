@@ -7,7 +7,6 @@ import { HttpTypes } from "@medusajs/types"
 import { Order, OrderDetail } from "@lib/furnisystems-sdk/modules/customer/types"
 import { validateSession } from "@lib/util/session-validation"
 import { unstable_noStore } from "next/cache"
-import { withActingRetry } from "@lib/furnisystems-sdk/client/v1-data"
 import {
   isV1OrderId,
   mapV1OrderDetail,
@@ -15,28 +14,25 @@ import {
   v1PageFromOffset,
 } from "@lib/furnisystems-sdk/modules/customer/v1-adapter"
 import { runIdentityCall, v1GetOrder, v1ListOrders } from "./me-v1"
-import {
-  actingCustomerIdForV1,
-  dropActingCookie,
-  dropActingCookieIfStale,
-} from "./v1-acting"
 
 /*
  * Orders on REST v1 (portal REST slice 7 / 2c-7) when the request has a
  * usable v1 access token (v1-transport-rule.ts); the GraphQL calls below are
  * the unchanged path for legacy-only sessions and the target of a v1 401.
  *
- * Scope (backend, the same service as GraphQL getCustomerOrders): a customer
- * login its company's orders, a sub-account login its sub-account's, an
- * agent / manager its own company's AND its managed customers', a portal
- * admin every order. D4: with X-Acting-Customer-Id (sent for agent / admin
- * with a selected customer, v1-acting.ts) only that customer's orders. A
- * refused acting header (403 ACTING_NOT_ALLOWED) or a stale acting id (404)
- * is retried once without it; any other 403 is not (withActingRetry).
+ * Scope (backend v1OrdersScope): a customer login its company's orders, a
+ * sub-account login its sub-account's, an agent / manager its own company's
+ * AND its managed customers', a portal admin every order. Order reads are
+ * NEVER narrowed by the acting customer (owner decision 2026-12-06, which
+ * reversed D4; docs/architecture/agent-all-orders.md): no
+ * X-Acting-Customer-Id is sent, so a stale or refused acting cookie cannot
+ * affect them either. `customerId` (the orders table's customer filter, for
+ * acting roles) narrows; the backend answers 404 for a customer the session
+ * may not act for, which is shown as an empty page like any other error.
  *
- * Errors on v1 (403 / 429 / 5xx): the same empty answer a GraphQL error gives
- * (the table shows "no orders"; the detail page "order not found"). 404 on
- * the detail = not found / not yours (never someone else's order).
+ * Errors on v1 (403 / 404 / 429 / 5xx): the same empty answer a GraphQL error
+ * gives (the table shows "no orders"; the detail page "order not found"). 404
+ * on the detail = not found / not yours (never someone else's order).
  */
 const emptyOrdersPage = (limit: number) => ({
   orders: [] as Order[],
@@ -52,16 +48,12 @@ async function v1OrdersPage(
   bearer: string,
   limit: number,
   offset: number,
-  searchText?: string
+  searchText?: string,
+  customerId?: number
 ) {
   const { page, pageSize } = v1PageFromOffset(limit, offset)
   const search = searchText && searchText.trim() ? searchText.trim().slice(0, 200) : undefined
-  const acting = await actingCustomerIdForV1()
-  const body = await withActingRetry(
-    acting,
-    (actingId) => v1ListOrders(bearer, actingId, { page, pageSize, search }),
-    dropActingCookie
-  )
+  const body = await v1ListOrders(bearer, { page, pageSize, search, customerId })
   return mapV1OrderPage(body, pageSize)
 }
 
@@ -81,15 +73,7 @@ export const retrieveOrder = async (
     const order = await runIdentityCall<OrderDetail | null>("retrieveOrder", {
       v1: async (bearer) => {
         if (!isV1OrderId(id)) return null
-        const acting = await actingCustomerIdForV1()
-        const body = await withActingRetry(
-          acting,
-          (actingId) => v1GetOrder(bearer, actingId, id),
-          // An order outside the acting customer's scope is not a stale
-          // acting id: drop the cookie only if /me confirms the 404.
-          dropActingCookieIfStale(bearer, acting)
-        )
-        return mapV1OrderDetail(body)
+        return mapV1OrderDetail(await v1GetOrder(bearer, id))
       },
       graphql: () => sdk.customer.getCustomerOrderById(id),
       guest: () => null,
@@ -159,7 +143,9 @@ export const listOrders = async (
 export const listOrdersWithPagination = async (
   limit: number = 10,
   offset: number = 0,
-  searchText?: string
+  searchText?: string,
+  /** acting roles' customer filter (v1 only; legacy GraphQL ignores it) */
+  customerId?: number
 ): Promise<{
   orders: Order[]
   totalCount: number
@@ -197,7 +183,8 @@ export const listOrdersWithPagination = async (
     }
 
     const result = await runIdentityCall("listOrdersWithPagination", {
-      v1: (bearer) => v1OrdersPage(bearer, limit, offset, searchText),
+      v1: (bearer) =>
+        v1OrdersPage(bearer, limit, offset, searchText, customerId),
       graphql: () =>
         sdk.customer.getCustomerOrders({
           take: limit,

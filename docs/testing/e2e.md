@@ -4,8 +4,9 @@ Playwright tests that drive the real portal (production build) against a real
 backend on a throwaway local database. They lock in the "effective customer"
 rule (`src/lib/util/effective-customer.ts`, `docs/architecture/account-data-loading.md`):
 an agent / manager / admin who picks an acting customer is served THAT
-customer's palettes, price list, dealer discount, market, cart and orders,
-never their own; an admin impersonation session is served the impersonated
+customer's palettes, price list, dealer discount, market and cart, never
+their own (orders are the exception: an acting session lists every customer it
+may act for, `docs/architecture/agent-all-orders.md`); an admin impersonation session is served the impersonated
 customer's scope; a login with prices disabled sees no amount anywhere.
 
 ## Run it
@@ -92,6 +93,7 @@ in by magic link only; there are no customer passwords.
 | `04-forged-acting-cookie` | 6 agent forges the cookie to an unmanaged customer: none of C's data (+ a control: a forged cookie for a managed customer IS honoured) |
 | `05-impersonation` | 7 admin impersonation of A: A's scope, cart and orders |
 | `06-prices-hidden` | 8 prices-hidden login: no amount in text or in HTML / RSC / fetch payloads (+ a control proving the detector finds the amounts of a prices-on login in text and payloads) |
+| `09-agent-all-orders` | 12 agent / manager acting for A: the orders page and the profile table list A's and B's orders (never H's) with a Customer column; the customer filter narrows to B; B's order opens while A is selected; 12b a dealer keeps its own orders, no column or filter |
 | `99-checkout-as-agent` | 9 checkout as agent acting for A (runs last, consumes A's cart) |
 
 Tests run serially (`workers: 1`) on one stack; each test logs in on its own

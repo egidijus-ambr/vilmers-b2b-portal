@@ -90,25 +90,34 @@ export const v1GetMeActing = cache(
 /** v1 page-size bound of /me/orders and /me/managed-customers. */
 export const V1_MAX_PAGE_SIZE = 50
 
+/**
+ * GET /me/orders as the SESSION, never with X-Acting-Customer-Id: the backend
+ * does not narrow order reads by the acting customer (owner decision
+ * 2026-12-06; docs/architecture/agent-all-orders.md). An agent / manager sees
+ * its own company's and every managed customer's orders, a portal admin every
+ * order; `customerId` narrows (backend 404 when it is not one the session may
+ * act for).
+ */
 export function v1ListOrders(
   bearer: string,
-  actingCustomerId: number | null,
-  p: { page: number; pageSize: number; search?: string }
+  p: { page: number; pageSize: number; search?: string; customerId?: number }
 ): Promise<{ data: V1OrderListItem[]; meta: V1PageMeta }> {
   return meGet(bearer, "/me/orders", {
-    query: { page: p.page, pageSize: p.pageSize, search: p.search },
-    actingCustomerId,
+    query: {
+      page: p.page,
+      pageSize: p.pageSize,
+      search: p.search,
+      customerId: p.customerId,
+    },
   })
 }
 
+/** GET /me/orders/:id as the session (the list's scope, no acting header). */
 export function v1GetOrder(
   bearer: string,
-  actingCustomerId: number | null,
   orderId: string
 ): Promise<V1OrderDetail> {
-  return meGet(bearer, `/me/orders/${encodeURIComponent(orderId)}`, {
-    actingCustomerId,
-  })
+  return meGet(bearer, `/me/orders/${encodeURIComponent(orderId)}`)
 }
 
 export function v1ListPalettes(

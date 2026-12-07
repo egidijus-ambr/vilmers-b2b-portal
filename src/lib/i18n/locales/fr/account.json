@@ -351,5 +351,11 @@
   "erp-change-delivery-date": "Date de livraison confirmée",
   "erp-change-not-set": "non défini",
   "erp-changed-marker": "Modifié par {{brand}}",
-  "erp-changed-tooltip": "Modifié par {{brand}} : {{fields}}"
+  "erp-changed-tooltip": "Modifié par {{brand}} : {{fields}}",
+  "orders-customer-filter": "Client",
+  "orders-customer-filter-all": "Tous les clients",
+  "orders-customer-filter-search": "Rechercher des clients...",
+  "orders-customer-filter-clear": "Afficher tous les clients",
+  "orders-customer-filter-empty": "Aucun client trouvé",
+  "orders-customer-filter-error": "Impossible de charger les clients. Réessayez."
 }

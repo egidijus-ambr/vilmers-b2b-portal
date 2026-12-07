@@ -9,7 +9,7 @@ import {
   jsonError,
   safeFilename,
   v1ProblemResponse,
-  v1ScopedBinary,
+  v1SelfBinary,
 } from "@lib/data/v1-bff"
 
 // Backend base URL = GraphQL endpoint minus the /graphql suffix.
@@ -25,9 +25,11 @@ function backendBaseUrl(): string {
  * httpOnly session).
  *
  *   v1 (2c-6): GET /api/v1/me/orders/:id/invoice.pdf with the v1 bearer
- *     (refreshed on demand: /api is outside the middleware) and, for an
- *     agent / admin with a selected customer, X-Acting-Customer-Id (D4, the
- *     same scope as the orders list). The id is validated first (local 404).
+ *     (refreshed on demand: /api is outside the middleware) and NO acting
+ *     header: the same scope as the orders list, which is the session's,
+ *     never narrowed by the selected customer (owner decision 2026-12-06;
+ *     docs/architecture/agent-all-orders.md). The id is validated first
+ *     (local 404).
  *     The backend checks ownership; 404 = unknown, foreign or no invoice.
  *     Errors: src/lib/data/v1-bff.ts v1ProblemResponse. A v1 401 retries
  *     through the legacy alias below when a `_furni_jwt` is present.
@@ -44,7 +46,7 @@ export async function GET(
   if (ctx.identity === "v1" && ctx.bearer) {
     if (!isV1OrderId(id)) return jsonError(404, "Invoice not found")
     try {
-      const upstream = await v1ScopedBinary(
+      const upstream = await v1SelfBinary(
         ctx.bearer,
         `/me/orders/${encodeURIComponent(id)}/invoice.pdf`,
         "application/pdf"

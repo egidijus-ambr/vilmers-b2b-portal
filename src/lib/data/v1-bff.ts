@@ -75,9 +75,27 @@ export async function v1ScopedBinary(
     acting,
     (actingCustomerId) =>
       v1DataGetBinary({ restApiUrl: restApiUrl() }, { path, bearer, actingCustomerId }, accept),
-    // A 404 here may only mean "outside the acting customer's scope" (D4):
+    // A 404 here may only mean "outside the acting customer's scope":
     // the cookie is dropped only when /me with the header confirms it.
     dropActingCookieIfStale(bearer, acting)
+  )
+}
+
+/**
+ * A v1 binary GET as the session itself, WITHOUT X-Acting-Customer-Id: the
+ * order invoice PDF, whose scope (backend v1OrdersScope) is the session's
+ * and is not narrowed by the acting customer (owner decision 2026-12-06).
+ * Throws V1ProblemError.
+ */
+export function v1SelfBinary(
+  bearer: string,
+  path: string,
+  accept: string
+): Promise<Response> {
+  return v1DataGetBinary(
+    { restApiUrl: restApiUrl() },
+    { path, bearer, actingCustomerId: null },
+    accept
   )
 }
 

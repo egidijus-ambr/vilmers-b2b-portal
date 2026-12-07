@@ -25,6 +25,43 @@ import {
   OrdersPageState,
   toOrdersPageState,
 } from "./page-state"
+import OrdersCustomerFilter, {
+  type OrdersCustomerFilterValue,
+} from "./customer-filter"
+import {
+  orderCustomerCode,
+  orderCustomerName,
+} from "@lib/util/orders-customers"
+
+/**
+ * The ordering customer of a row (sessions that read several customers'
+ * orders): company name (else name) and the account code.
+ */
+const OrderCustomerCell = ({
+  order,
+  compact = false,
+}: {
+  order: Order
+  compact?: boolean
+}) => {
+  const code = orderCustomerCode(order.purchased_by)
+  return (
+    <span data-testid="order-customer" data-customer-id={order.purchased_by?.id ?? ""}>
+      <span className={compact ? "" : "block text-xs leading-tight"}>
+        {orderCustomerName(order.purchased_by)}
+      </span>
+      {code && (
+        <span
+          className={`block font-mono text-gray-500 ${
+            compact ? "text-[10px]" : "text-[10px] mt-0.5"
+          }`}
+        >
+          {code}
+        </span>
+      )}
+    </span>
+  )
+}
 
 /** Small icon link shown next to the status pill for orders that already have an invoice PDF attached. */
 const InvoiceDownloadLink = ({ orderId }: { orderId: string }) => {
@@ -82,20 +119,29 @@ const OrdersTable = ({
   const [ordersData, setOrdersData] = useState<OrdersPageState>(initialData)
   const [loading, setLoading] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
+  // Acting roles: the customer filter (null = all customers, the default and
+  // what the server-rendered first page shows). Never the acting customer:
+  // the orders are the session's (docs/architecture/agent-all-orders.md).
+  const [customerFilter, setCustomerFilter] =
+    useState<OrdersCustomerFilterValue | null>(null)
+  const customerFilterId = customerFilter?.id ?? null
 
   // Debounced search to avoid too many API calls
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("")
 
-  // Later pages / search: a plain abortable GET (never a server action, see
-  // app/api/account/orders/route.ts). `initialData` only seeds the state: the
-  // parent keys this component by the data scope (customer + acting customer,
-  // getAccountScopeKey), so a scope change remounts it (fresh state, the
+  // Later pages / search / customer filter: a plain abortable GET (never a
+  // server action, see app/api/account/orders/route.ts). `initialData` only
+  // seeds the state: the parent keys this component by the data scope (the
+  // logged-in customer, getAccountScopeKey; NOT the acting customer, which
+  // does not narrow orders), so a login change remounts it (fresh state, the
   // unmount cleanup below aborts any in-flight request) while an unrelated
-  // router.refresh() keeps search / page untouched.
-  // `lastSearchRef` is the search the displayed rows were fetched for ("" =
-  // the server-rendered first page), so the search effect never re-fetches
-  // what is already on screen.
+  // router.refresh() or a top-bar customer switch keeps search / page /
+  // filter untouched.
+  // `lastSearchRef` / `lastFilterRef` are what the displayed rows were
+  // fetched for ("" / null = the server-rendered first page), so the effect
+  // never re-fetches what is already on screen.
   const lastSearchRef = useRef("")
+  const lastFilterRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -107,8 +153,13 @@ const OrdersTable = ({
   }, [searchTerm])
 
   const fetchOrders = useCallback(
-    async (page: number = 1, search: string = "") => {
+    async (
+      page: number = 1,
+      search: string = "",
+      customerId: number | null = null
+    ) => {
       lastSearchRef.current = search
+      lastFilterRef.current = customerId
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
@@ -119,6 +170,7 @@ const OrdersTable = ({
           offset: String((page - 1) * pageSize),
         })
         if (search) qs.set("q", search)
+        if (customerId !== null) qs.set("customerId", String(customerId))
         const res = await fetch(`/api/account/orders?${qs}`, {
           signal: controller.signal,
           cache: "no-store",
@@ -148,15 +200,27 @@ const OrdersTable = ({
     if (!hasCustomer) {
       return
     }
-    if (lastSearchRef.current === debouncedSearchTerm) return
+    if (
+      lastSearchRef.current === debouncedSearchTerm &&
+      lastFilterRef.current === customerFilterId
+    ) {
+      return
+    }
 
-    fetchOrders(1, debouncedSearchTerm)
-  }, [hasCustomer, debouncedSearchTerm, fetchOrders])
+    fetchOrders(1, debouncedSearchTerm, customerFilterId)
+  }, [hasCustomer, debouncedSearchTerm, customerFilterId, fetchOrders])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
   const handlePageChange = (page: number) => {
-    fetchOrders(page, debouncedSearchTerm)
+    fetchOrders(page, debouncedSearchTerm, customerFilterId)
+  }
+
+  const handleCustomerFilterChange = (
+    next: OrdersCustomerFilterValue | null
+  ) => {
+    setCustomerFilter(next)
+    setOrdersData((prev) => ({ ...prev, currentPage: 1 }))
   }
 
   const handleSearchChange = (term: string) => {
@@ -181,7 +245,8 @@ const OrdersTable = ({
   //   )
   // }
 
-  // Check if user is an agent
+  // A session that reads several customers' orders (agent, manager, portal
+  // admin: the backend's acting capability): Customer column + filter
   const isAgent = canActForCustomers(customer)
 
   // Check if order details feature is enabled
@@ -208,14 +273,28 @@ const OrdersTable = ({
             </div>
           )}
 
-          {/* Search - Hidden on mobile, shown on desktop */}
-          <div className="hidden md:flex w-[368px]">
-            <SearchInput value={searchTerm} onChange={handleSearchChange} placeholder={t("search-placeholder")} />
+          {/* Filter + search - Hidden on mobile, shown on desktop */}
+          <div className="hidden md:flex items-center gap-2">
+            {isAgent && (
+              <OrdersCustomerFilter
+                value={customerFilter}
+                onChange={handleCustomerFilterChange}
+              />
+            )}
+            <div className="w-[368px]">
+              <SearchInput value={searchTerm} onChange={handleSearchChange} placeholder={t("search-placeholder")} />
+            </div>
           </div>
         </div>
 
-        {/* Search - Shown on mobile below description */}
-        <div className={`md:hidden ${hideTitle ? "" : "mt-4"}`}>
+        {/* Filter + search - Shown on mobile below description */}
+        <div className={`md:hidden flex flex-col gap-2 ${hideTitle ? "" : "mt-4"}`}>
+          {isAgent && (
+            <OrdersCustomerFilter
+              value={customerFilter}
+              onChange={handleCustomerFilterChange}
+            />
+          )}
           <SearchInput value={searchTerm} onChange={handleSearchChange} placeholder={t("search-placeholder")} />
         </div>
       </div>
@@ -300,9 +379,11 @@ const OrdersTable = ({
                     {isAgent ? t("customer") : t("location")}
                   </span>
                   <span className="text-sm text-dark-blue font-medium text-right max-w-[55%] break-words leading-tight">
-                    {isAgent
-                      ? order.purchased_by?.name || "-"
-                      : order.purchased_subAccount?.name || "-"}
+                    {isAgent ? (
+                      <OrderCustomerCell order={order} compact />
+                    ) : (
+                      order.purchased_subAccount?.name || "-"
+                    )}
                   </span>
                 </div>
 
@@ -448,9 +529,7 @@ const OrdersTable = ({
                   <td className="hidden md:table-cell px-2 md:px-4 py-3 md:py-4 text-gray-900 w-[100px] max-w-[100px]">
                     <div className="break-words">
                       {isAgent ? (
-                        <div className="text-xs leading-tight">
-                          {order.purchased_by?.name || "-"}
-                        </div>
+                        <OrderCustomerCell order={order} />
                       ) : (
                         <div className="text-xs text-gray-600 leading-tight mt-1 flex items-start gap-1">
                           {order.purchased_subAccount?.name && (
