@@ -31,13 +31,17 @@ test.describe("scenario 1: an agent with no scope of her own", () => {
 })
 
 test.describe("scenario 1b: a STANDARD product follows the same ordering rule", () => {
-  test("add to cart is disabled with a hint until a customer is picked, then adds to THAT customer's cart", async ({ page }) => {
+  test("no price and add to cart disabled with a hint until a customer is picked, then shows THAT customer's list price and adds to THAT customer's cart", async ({ page }) => {
     const f = fixture()
     await loginAs(page, "agent")
 
-    // nobody selected: the default list's price is shown, ordering is not
+    // nobody selected: the agent has no own / group list and the default list
+    // never prices a logged-in session (owner rule 2026-12-06), so NO price is
+    // shown (not the default list's), and an agent may not add an unpriced line
     await page.goto(`/en/products/${f.standard.permalink}`)
-    await expect(page.getByTestId("standard-price")).toHaveText(eur(f.standard.prices.default))
+    await expect(page.getByTestId("standard-actions")).toBeVisible()
+    await expect(page.getByTestId("standard-price")).toHaveCount(0)
+    expect(await pageText(page)).not.toContain(eur(f.standard.prices.default))
     await expect(page.getByTestId("standard-add-to-cart")).toBeDisabled()
     await expect(page.getByTestId("select-customer-hint")).toBeVisible()
     await expect(page.getByTestId("select-customer-hint")).toContainText(/select a customer to order/i)
