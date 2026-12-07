@@ -34,15 +34,24 @@ export class MaterialAvailabilityModule {
       )
 
       if (!response.ok) {
-        throw new NetworkError(
-          `Failed to fetch material availability: ${response.status} ${response.statusText}`
+        const rawBody = await response.text().catch(() => "")
+        throw new FurnisystemsError(
+          `Failed to fetch material availability: ${response.status} ${response.statusText}`,
+          "AX_HTTP_ERROR",
+          response.status,
+          { body: rawBody.slice(0, 500) }
         )
       }
 
       const data = (await response.json()) as MaterialAvailabilityRawResponse
 
       if (data.status !== "Completed") {
-        throw new FurnisystemsError(data.errorMessage || "Stock unavailable")
+        throw new FurnisystemsError(
+          data.errorMessage || "Stock unavailable",
+          "AX_STATUS_ERROR",
+          response.status,
+          { body: JSON.stringify(data).slice(0, 500) }
+        )
       }
 
       return { totalQty: data.totalQty }

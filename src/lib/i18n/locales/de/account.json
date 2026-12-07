@@ -74,6 +74,7 @@
     "stock-loading": "Lagerbestand wird geprüft…",
     "stock-available": "{{qty}} m verfügbar",
     "stock-check-button": "Lagerverfügbarkeit prüfen",
+    "stock-error": "Die Lagerprüfung ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihren Vertriebsmitarbeiter.",
     "stock-low-message": "Nicht vorrätig – Lieferzeit bei Neubestellung: 6 Wochen.",
     "stock-plenty-message": "Auf Lager – aktuelle Lieferzeit für Neubestellungen: 2 Wochen.",
     "demo-action-disabled": "Diese Aktion ist im Demo-Modus deaktiviert."

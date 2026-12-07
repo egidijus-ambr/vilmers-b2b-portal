@@ -37,6 +37,7 @@ interface FabricImageModalProps {
 interface StockState {
   loading: boolean
   totalQty: number | null
+  error?: boolean
 }
 
 const INITIAL_STOCK_STATE: StockState = {
@@ -101,14 +102,14 @@ export default function FabricImageModal({
         error: string | null
       }
       if (isCancelled()) return
-      if (data.totalQty === null) {
-        setStock({ loading: false, totalQty: null })
+      if (!res.ok || typeof data?.totalQty !== "number") {
+        setStock({ loading: false, totalQty: null, error: true })
         return
       }
       setStock({ loading: false, totalQty: data.totalQty })
     } catch {
       if (isCancelled()) return
-      setStock({ loading: false, totalQty: null })
+      setStock({ loading: false, totalQty: null, error: true })
     }
   }
 
@@ -188,6 +189,11 @@ export default function FabricImageModal({
                     ? t("fabric-palettes.stock-loading")
                     : t("fabric-palettes.stock-check-button")}
                 </Button>
+              )}
+              {stock.error && stock.totalQty === null && !stock.loading && (
+                <p role="alert" className="mt-3 text-red-800">
+                  {t("fabric-palettes.stock-error")}
+                </p>
               )}
             </div>
           )}

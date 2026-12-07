@@ -2,7 +2,31 @@ import { NextRequest, NextResponse } from "next/server"
 import { sdk } from "@lib/config"
 import { validateSession } from "@lib/util/session-validation"
 
+function logAxFailure(
+  err: any,
+  ids: { itemId?: string; configId?: string }
+) {
+  // Single structured line; pm2 logs carry no timestamps. Never log headers/keys.
+  const body: string =
+    typeof err?.details?.body === "string" ? err.details.body : ""
+  const activityId = body.match(
+    /activity\s*id["'\s:=]+([0-9a-f-]{8,})/i
+  )?.[1]
+  console.error(
+    `${new Date().toISOString()} [fabric-availability] AX request failed ` +
+      JSON.stringify({
+        status: err?.status ?? null,
+        itemId: ids.itemId ?? null,
+        configId: ids.configId ?? null,
+        message: String(err?.message ?? err).slice(0, 200),
+        activityId: activityId ?? null,
+        body: body.slice(0, 500),
+      })
+  )
+}
+
 export async function POST(request: NextRequest) {
+  let ids: { itemId?: string; configId?: string } = {}
   try {
     const validation = await validateSession()
     if (!validation.isValid) {
@@ -30,6 +54,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { itemId, configId } = body
+    ids = { itemId, configId }
     if (!itemId || !configId) {
       return NextResponse.json(
         { totalQty: null, error: "Missing fabric identifiers" },
@@ -48,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ totalQty: result.totalQty, error: null })
   } catch (err: any) {
-    console.error("[fabric-availability] Failed:", err?.message || err)
+    logAxFailure(err, ids)
     return NextResponse.json(
       { totalQty: null, error: "Stock unavailable" },
       { status: 502 }

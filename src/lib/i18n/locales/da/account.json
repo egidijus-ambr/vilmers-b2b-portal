@@ -74,6 +74,7 @@
     "stock-loading": "Tjekker lager…",
     "stock-available": "{{qty}} m tilgængelig",
     "stock-check-button": "Tjek lagerbeholdning",
+    "stock-error": "Lagertjekket er midlertidigt utilgængeligt. Prøv igen senere, eller kontakt din salgschef.",
     "stock-low-message": "Lav lagerbeholdning. Møbler med denne polstring kan tage op til 8 uger at fremstille.",
     "stock-plenty-message": "Rigeligt på lager. Vi starter produktionen med det samme.",
     "demo-action-disabled": "Denne handling er deaktiveret i demo-tilstand."
