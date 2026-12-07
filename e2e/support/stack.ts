@@ -62,33 +62,132 @@ export function assertLocalStack(): void {
   }
 }
 
-const backendEnv = (secrets: Secrets): NodeJS.ProcessEnv => ({
-  ...baseEnv(),
-  NODE_ENV: "development",
-  PORT: String(BACKEND_PORT),
-  LISTEN_HOST: "127.0.0.1",
-  // a stray .env of the checkout must never inject a real DATABASE_URL
-  DOTENV_CONFIG_PATH: "/nonexistent-e2e-dotenv",
+/**
+ * EVERY key named in the backend's `.env.example`, pinned to an explicit safe
+ * value. dotenv (src/server.ts) and Prisma (client + CLI) only fill keys that
+ * are NOT already in the process environment, so a key set here (even to "")
+ * can never be filled from the checkout's real `.env`, which points at PROD
+ * and holds live SendGrid / AWS / GCS / New Relic credentials. Secrets and
+ * external services are "" (the backend guard refuses them if non-empty);
+ * database / redis / urls are loopback; behaviour flags keep their documented
+ * defaults. `assertBackendEnvCovered` fails the run when the backend adds a
+ * key that is not listed here, so a new key can never leak in silently.
+ */
+const isolatedBackendKeys = (secrets: Secrets): Record<string, string> => ({
+  // secrets and external services: empty
+  SEND_GRID_API_KEY: "",
+  GCLOUD_BUCKET: "",
+  GCLOUD_BUCKET_DEV: "",
+  GCLOUD_BUCKET_PREFIX: "",
+  SEED_ADMIN_EMAIL: "",
+  SEED_ADMIN_PASSWORD: "",
+  B2B_TO_CLAIMS_SECRET: "",
+  B2B_TO_CLAIMS_API: "",
+  VILMERS_PROXY_API_KEY: "",
+  NEW_RELIC_LICENSE_KEY: "",
+  NEW_RELIC_APP_NAME: "",
+  AWS_ACCESS_KEY_ID: "",
+  AWS_SECRET_ACCESS_KEY: "",
+  AWS_S3_BUCKET_NAME: "",
+  AWS_S3_ALLOWED_PREFIXES: "",
+  TAWK_API_KEY: "",
+  LOGIN_ATTEMPTS_API_KEY: "",
+  API_KEY_PEPPER: "",
+  SESSION_SECRET_PREVIOUS: "",
+  SESSION_KID_PREVIOUS: "",
+  WEBHOOKS_ERP_PRINCIPAL_EMAILS: "",
+  WEBHOOKS_ALERT_EMAIL: "",
+  WEBHOOKS_BRAND: "",
+  // database / redis / urls: loopback
   DATABASE_URL,
   REDIS_DB_ENDPOINT: "127.0.0.1",
   REDIS_DB_PORT: String(REDIS_PORT),
-  REDIS_DB_INDEX: String(REDIS_DB_INDEX),
+  TEST_DATABASE_URL: DATABASE_URL,
+  TEST_REDIS_HOST: "127.0.0.1",
+  TEST_REDIS_PORT: String(REDIS_PORT),
+  TEST_REDIS_DB: String(REDIS_DB_INDEX),
+  BACKEND_URL,
+  B2B_PORTAL_URL: PORTAL_URL,
+  B2B_REVALIDATE_SECRET: "e2e-revalidate-secret",
+  // any accidental ERP / AX call lands on a closed local port
+  AX_HOSTNAME: "http://127.0.0.1:9",
+  VILMERS_API_URL: "http://127.0.0.1:9",
+  // the suite's own configuration
+  APP_SECRET: secrets.app,
   SESSION_SECRET: secrets.session,
   SESSION_KID: "v1",
-  APP_SECRET: secrets.app,
   BFF_SHARED_SECRET: secrets.bff,
   TENANT: "vilmers",
+  DEFAULT_ORDER_STATUS: "AWAITING_SINCHRONIZATION",
+  ORDER_CODE_TEMPLATE: "TFS00000",
+  ADDITIONAL_CORS_ORIGINS: `${PORTAL_URL},http://localhost:${PORTAL_PORT}`,
+  LISTEN_HOST: "127.0.0.1",
+  API_V1_ENABLED: "true",
   // no BullMQ worker: nothing consumes the (isolated) ERP / mail / image queues
   QUEUE_WORKERS_ENABLED: "false",
   NEW_RELIC_ENABLED: "false",
   NEW_RELIC_NO_CONFIG_FILE: "true",
-  // any accidental ERP / AX call lands on a closed local port
-  AX_HOSTNAME: "http://127.0.0.1:9",
-  VILMERS_API_URL: "http://127.0.0.1:9",
-  B2B_PORTAL_URL: PORTAL_URL,
-  ADDITIONAL_CORS_ORIGINS: `${PORTAL_URL},http://localhost:${PORTAL_PORT}`,
-  DEFAULT_ORDER_STATUS: "AWAITING_SINCHRONIZATION",
-  ORDER_CODE_TEMPLATE: "TFS00000",
+  NEW_RELIC_LOG_ENABLED: "false",
+  NEW_RELIC_LOG_LEVEL: "info",
+  NEW_RELIC_LOG: "stdout",
+  // behaviour flags: the documented defaults, nothing writes outside
+  PRINCIPAL_CACHE_TTL_MS: "60000",
+  ORDER_PRICE_VERIFICATION: "log",
+  COUPON_VALIDATION: "enforce",
+  COUPON_DISCOUNT_VERIFICATION: "log",
+  GUEST_OFFER_EMAIL: "log",
+  OFFER_EMAIL_RECIPIENT_POLICY: "log",
+  TRUST_PROXY_HOPS: "0",
+  GRAPHQL_UPLOAD_MAX_BYTES: "104857600",
+  REVALIDATE_TARGET: "shop",
+  B2B_REVALIDATE_DEBOUNCE_MS: "30000",
+  GRAPHQL_TELEMETRY_ENABLED: "true",
+  GRAPHQL_TELEMETRY_NEWRELIC: "false",
+  GRAPHQL_MODE: "on",
+  GRAPHQL_ALLOW: "",
+  GRAPHQL_WS_ENABLED: "false",
+  SHIELD_FALLBACK_RULE: "allow",
+  AWS_REGION: "eu-north-1",
+  BLUEPRINT_RENDER_ENABLED: "false",
+  BLUEPRINT_SHOW_CONNECTORS: "false",
+  IMAGE_RESIZE_WRITE_ENABLED: "false",
+  IMAGE_VARIANT_PREFIX: "dev",
+  ACCESS_TOKEN_TTL_SECONDS: "3600",
+  WEBHOOKS_ENABLED: "false",
+  WEBHOOKS_CURRENCY: "EUR",
+  ORDER_ERP_HISTORY: "off",
+  AX_SYNC_UNIFIED: "off",
+  TRACKING_RETENTION_DAYS: "0",
+  // set by the suite elsewhere / not in .env.example but cheap to pin
+  REDIS_DB_INDEX: String(REDIS_DB_INDEX),
+  DATABASE_URL_PROD: "",
+  NODE_ENV: "development",
+  PORT: String(BACKEND_PORT),
+  // a stray .env of the checkout must never inject anything (server.ts)
+  DOTENV_CONFIG_PATH: "/nonexistent-e2e-dotenv",
+})
+
+/**
+ * Fail loudly if the backend's `.env.example` names a key we do not pin.
+ * Only key NAMES are read, from the example file, never the real `.env`.
+ */
+export function assertBackendEnvCovered(secrets: Secrets): void {
+  const example = path.join(BACKEND_DIR, ".env.example")
+  if (!fs.existsSync(example)) return
+  const pinned = isolatedBackendKeys(secrets)
+  const names = Array.from(fs.readFileSync(example, "utf8").matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm), (m) => m[1])
+  const missing = names.filter((k, i) => names.indexOf(k) === i && !(k in pinned))
+  if (missing.length) {
+    throw new Error(
+      `E2E env isolation: ${BACKEND_DIR}/.env.example names keys that e2e/support/stack.ts does not pin: ${missing.join(", ")}. ` +
+        `Add each to isolatedBackendKeys() with an explicit safe value so the checkout's real .env cannot fill it.`
+    )
+  }
+}
+
+const backendEnv = (secrets: Secrets): NodeJS.ProcessEnv => ({
+  ...baseEnv(),
+  ...isolatedBackendKeys(secrets),
 })
 
 /** Everything the portal build and server read; all `NEXT_PUBLIC_*` are inlined at build. */
@@ -175,6 +274,7 @@ export async function bringUp(): Promise<void> {
   }
   fs.mkdirSync(GENERATED_DIR, { recursive: true })
   const secrets = makeSecrets()
+  assertBackendEnvCovered(secrets)
 
   // 1. database: create if missing, migrate, truncate, seed, write the fixture; flush the e2e Redis DB
   await run(
