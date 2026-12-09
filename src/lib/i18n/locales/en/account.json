@@ -295,6 +295,7 @@
   "base-price": "Base price",
   "item-added-to-cart": "Item added to cart",
   "add-to-cart-failed": "Failed to add item to cart",
+  "standard-not-priced": "This product has no price on your price list, so it cannot be ordered",
   "configurator-loading": "Loading configurator...",
   "configurator-load-error": "Failed to load configurator",
   "configurator-data-load-error": "Failed to load configurator data",

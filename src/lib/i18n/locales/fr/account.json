@@ -295,6 +295,7 @@
   "base-price": "Prix de base",
   "item-added-to-cart": "Article ajouté au panier",
   "add-to-cart-failed": "Échec de l'ajout de l'article au panier",
+  "standard-not-priced": "Ce produit n'a pas de prix dans votre liste de prix et ne peut donc pas être commandé",
   "configurator-loading": "Chargement du configurateur...",
   "configurator-load-error": "Échec du chargement du configurateur",
   "configurator-data-load-error": "Échec du chargement des données du configurateur",

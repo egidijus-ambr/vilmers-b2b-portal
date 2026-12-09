@@ -295,6 +295,7 @@
   "base-price": "Basispreis",
   "item-added-to-cart": "Artikel zum Warenkorb hinzugefügt",
   "add-to-cart-failed": "Der Artikel konnte nicht zum Warenkorb hinzugefügt werden",
+  "standard-not-priced": "Dieses Produkt hat in Ihrer Preisliste keinen Preis und kann daher nicht bestellt werden",
   "configurator-loading": "Konfigurator wird geladen...",
   "configurator-load-error": "Der Konfigurator konnte nicht geladen werden",
   "configurator-data-load-error": "Die Konfiguratordaten konnten nicht geladen werden",

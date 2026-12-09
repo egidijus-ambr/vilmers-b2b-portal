@@ -84,7 +84,14 @@ const StandardProductActions = ({
         error instanceof PaletteActionError
           ? paletteErrorMessage(tc, error.code, error.items)
           : null
-      setToast({ message: known ?? t("add-to-cart-failed"), type: "error" })
+      // 422 UNPROCESSABLE: the cart owner's price list has no price for this
+      // product (the server never substitutes the default list's price).
+      const notPriced =
+        error instanceof PaletteActionError && error.code === "UNPROCESSABLE"
+      setToast({
+        message: known ?? (notPriced ? t("standard-not-priced") : t("add-to-cart-failed")),
+        type: "error",
+      })
     } finally {
       setBusy(false)
     }
